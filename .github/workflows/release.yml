@@ -1,9 +1,9 @@
 name: Windows release
 
-# Push a tag such as v3.0.0 to build RetailPOS for Windows and publish it as a GitHub release.
+# Publishing a GitHub release (for example v3.0.0) builds RetailPOS for Windows and attaches the zip to it.
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -31,17 +31,13 @@ jobs:
         run: |
           Copy-Item README.md dist/RetailPOS/
           Copy-Item ../LICENSE dist/RetailPOS/
-          Compress-Archive -Path dist/RetailPOS -DestinationPath RetailPOS-windows-${{ github.ref_name }}.zip
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
+          Compress-Archive -Path dist/RetailPOS -DestinationPath RetailPOS-windows-${{ github.event.release.tag_name || 'dev' }}.zip
+      - name: Attach the zip to the release
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          files: Retail_POS/RetailPOS-windows-${{ github.ref_name }}.zip
-          generate_release_notes: true
-          body: |
-            **Download:** `RetailPOS-windows-${{ github.ref_name }}.zip`, unzip it, and run `RetailPOS.exe` (no Python needed).
-            First sign-in: `admin` / `admin123` — you will be asked to choose a new password.
-            Windows may show a SmartScreen warning because the app is not code-signed: choose "More info" → "Run anyway".
+          tag_name: ${{ github.event.release.tag_name }}
+          files: Retail_POS/RetailPOS-windows-${{ github.event.release.tag_name }}.zip
       - name: Keep the build as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
