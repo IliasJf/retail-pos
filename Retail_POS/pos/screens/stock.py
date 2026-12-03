@@ -43,7 +43,10 @@ class StockScreens:
         for column in (1, 2, 4, 5, 6, 7, 8):
             product_header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
         product_header.setSectionResizeMode(0, QHeaderView.Fixed)
-        product_header.setSectionResizeMode(3, QHeaderView.Stretch)
+        # Product names must stay readable on 1366-pixel screens: size the column to the names and
+        # let the last column fill any spare width (the table scrolls sideways when needed).
+        product_header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        product_header.setStretchLastSection(True)
         self.product_table.setColumnWidth(0, 64)
         self.product_table.verticalHeader().setDefaultSectionSize(56)
         self.product_table.itemDoubleClicked.connect(lambda *_: self.edit_product())

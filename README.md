@@ -12,11 +12,23 @@ Point-of-sale and store management for small shops and supermarkets, built with 
 - Cash shifts, returns with supervisor approval, Z report, backups
 - English, French and Arabic (right-to-left)
 
+![Cash register with TVA and DH currency](docs/screenshots/checkout.png)
+
+| Dashboard | Receipt with ICE and TVA |
+|---|---|
+| ![Dashboard](docs/screenshots/dashboard.png) | ![Receipt](docs/screenshots/receipt.png) |
+| **Products** | **Arabic, right-to-left** |
+| ![Products](docs/screenshots/products.png) | ![Arabic checkout](docs/screenshots/checkout-arabic.png) |
+
 The application is in [`Retail_POS/`](Retail_POS). See [`Retail_POS/README.md`](Retail_POS/README.md) for installation and use, and [`CHANGELOG_SUPERMARKET.md`](CHANGELOG_SUPERMARKET.md) for what changed.
 
 ## Download
 
 Get `RetailPOS-windows-<version>.zip` from the [latest release](https://github.com/IliasJf/retail-pos/releases/latest), unzip it and run `RetailPOS.exe`. No Python needed. First sign-in: `admin` / `admin123`; you will be asked to choose a new password.
+
+## Roadmap
+
+Planned work is tracked in [issues](https://github.com/IliasJf/retail-pos/issues): multi-branch stores, offline sales, live scale readings, loyalty redemption and a signed installer.
 
 ## Run from source
 

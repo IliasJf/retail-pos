@@ -10,7 +10,7 @@ QFrame#sidebar { background:#ffffff; border-right:1px solid #e0e8e3; }
 #brand { color:#174b36; font-size:20px; font-weight:700; padding:2px 8px; }
 #userLabel { color:#52665b; font-size:12px; padding:12px 8px 2px; }
 #sidebarDivider { background:#e0e8e3; }
-QToolButton#navHeading {
+QToolButton#navHeading, QPushButton#navHeading {
     color:#65756b; background:transparent; border:0; padding:4px 8px;
     font-size:11px; font-weight:600; text-align:left;
 }
@@ -20,7 +20,8 @@ QPushButton#nav {
 }
 QPushButton#nav:hover { background:#f0f5f1; color:#173c2d; }
 QPushButton#nav:checked { background:#e4f2e8; color:#174b34; font-weight:600; border-color:#d5e8da; }
-QPushButton#nav:focus, QToolButton#navHeading:focus { border:1px solid #679479; }
+QPushButton#navHeading:hover { background:transparent; color:#173c2d; }
+QPushButton#nav:focus, QToolButton#navHeading:focus, QPushButton#navHeading:focus { border:1px solid #679479; }
 QPushButton#logout { background:transparent; border:0; text-align:left; color:#52665b; padding:10px 8px; }
 QPushButton#logout:hover { background:#f0f5f1; }
 #pageTitle { font-size:27px; font-weight:700; color:#193c2c; }

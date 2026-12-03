@@ -117,10 +117,9 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             section_layout = QVBoxLayout(section)
             section_layout.setContentsMargins(0, 0, 0, 0)
             section_layout.setSpacing(6)
-            heading = QToolButton()
-            heading.setObjectName("navHeading")
             # The arrow is part of the text (not a Qt arrow icon), so it never overlaps the label in Arabic.
-            heading.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            heading = QPushButton()
+            heading.setObjectName("navHeading")
             heading.setCheckable(True)
             heading.setChecked(True)
             heading.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
@@ -177,6 +176,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         heading = self.nav_groups[group_key][0]
         collapsed_arrow = "◂" if self.language == "ar" else "▸"
         heading.setText(f"{'▾' if heading.isChecked() else collapsed_arrow}  {self.t(group_key).upper()}")
+        heading.setStyleSheet("text-align:right;" if self.language == "ar" else "text-align:left;")
 
     def _tt(self, widget, english, setter="setText"):
         """Set a translated text on a page widget and remember it so a language switch updates it.
@@ -222,6 +222,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self._set_heading_text(group_key)
         for key, button in self.nav_buttons.items():
             button.setText(self.t(key).replace("&", "&&"))
+            button.setStyleSheet("text-align:right;" if self.language == "ar" else "")
             button.ensurePolished()
         label_width = max(button.fontMetrics().horizontalAdvance(button.text())
                           for button in self.nav_buttons.values())

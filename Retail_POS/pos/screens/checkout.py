@@ -148,7 +148,7 @@ class CheckoutScreen:
         coupon_row.addWidget(apply_button)
         summary.addLayout(coupon_row)
         override_label = "Override selected price" if self.is_admin() else "Request price override"
-        override_button = QPushButton(override_label)
+        override_button = self._tt(QPushButton(), override_label)
         override_button.clicked.connect(self.set_price_override)
         summary.addWidget(override_button)
         self.offer_status = QLabel()

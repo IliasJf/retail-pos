@@ -10,6 +10,8 @@ EN = {
 }
 
 FR = {
+    "Override selected price": "Modifier le prix de la ligne",
+    "Request price override": "Demander un changement de prix",
     "Too many failed sign-in attempts for this account. Try again in a few minutes.": "Trop de tentatives de connexion échouées pour ce compte. Réessayez dans quelques minutes.",
     "58 mm (32 characters)": "58 mm (32 caractères)",
     "80 mm (42 characters)": "80 mm (42 caractères)",
@@ -309,6 +311,8 @@ FR = {
 }
 
 AR = {
+    "Override selected price": "تعديل سعر السطر المحدد",
+    "Request price override": "طلب تعديل السعر",
     "Too many failed sign-in attempts for this account. Try again in a few minutes.": "محاولات دخول فاشلة كثيرة لهذا الحساب. حاول مرة أخرى بعد بضع دقائق.",
     "58 mm (32 characters)": "58 مم (32 حرفاً)",
     "80 mm (42 characters)": "80 مم (42 حرفاً)",
