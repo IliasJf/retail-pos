@@ -1,0 +1,49 @@
+name: Windows release
+
+# Push a tag such as v3.0.0 to build RetailPOS for Windows and publish it as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Retail_POS
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install requirements
+        run: python -m pip install -r requirements.txt pytest pyinstaller
+      - name: Run tests before building
+        run: python -m pytest -q tests
+      - name: Build RetailPOS.exe
+        run: pyinstaller --noconfirm --windowed --name RetailPOS --collect-all cv2 --collect-all barcode main.py
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item README.md dist/RetailPOS/
+          Copy-Item ../LICENSE dist/RetailPOS/
+          Compress-Archive -Path dist/RetailPOS -DestinationPath RetailPOS-windows-${{ github.ref_name }}.zip
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Retail_POS/RetailPOS-windows-${{ github.ref_name }}.zip
+          generate_release_notes: true
+          body: |
+            **Download:** `RetailPOS-windows-${{ github.ref_name }}.zip`, unzip it, and run `RetailPOS.exe` (no Python needed).
+            First sign-in: `admin` / `admin123` — you will be asked to choose a new password.
+            Windows may show a SmartScreen warning because the app is not code-signed: choose "More info" → "Run anyway".
+      - name: Keep the build as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RetailPOS-windows
+          path: Retail_POS/RetailPOS-windows-*.zip

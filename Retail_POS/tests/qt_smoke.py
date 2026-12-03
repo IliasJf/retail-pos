@@ -152,8 +152,11 @@ def _():
     app.processEvents()
     check("F3 search adds a product by name", any(i["name"] == "Atay Sultan 200g" for i in window.cart),
           str([i["name"] for i in window.cart]))
-    check("focus returns to the register after the search dialog", app.activeWindow() is window,
-          f"active window: {app.activeWindow()!r}")
+    if app.platformName() == "offscreen":
+        print("SKIP focus returns after the search dialog (the offscreen platform has no window activation)")
+    else:
+        check("focus returns to the register after the search dialog", app.activeWindow() is window,
+              f"active window: {app.activeWindow()!r}")
     window.cart_table.selectRow(1)
     press(window.cart_table, Qt.Key_Delete)
     check("Delete removes the selected line", [i["name"] for i in window.cart] == ["Sidi Ali 1.5L", "Atay Sultan 200g"],
