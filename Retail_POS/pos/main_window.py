@@ -45,7 +45,11 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.apply_currency()
         self.setMinimumSize(1080, 690)
         self.resize(1320, 820)
+        self._tracked_texts = []   # (widget, setter, English text) re-translated on language change
+        self._tracked_tables = []  # (table, English headers)
+        self._building = True
         self._build_ui()
+        self._building = False
         self._translate_ui()
         self.refresh_all()
         if self.current_user["role"] == "cashier":
@@ -83,7 +87,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         outer = QHBoxLayout(root); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
         self.sidebar = QFrame(); self.sidebar.setObjectName("sidebar"); self.sidebar.setFixedWidth(265)
         side = QVBoxLayout(self.sidebar); side.setContentsMargins(16, 22, 16, 18)
-        self.brand = QLabel("RETAIL POS"); self.brand.setObjectName("brand"); side.addWidget(self.brand)
+        self.brand = self._tt(QLabel(), "RETAIL POS"); self.brand.setObjectName("brand"); side.addWidget(self.brand)
         self.user_label = QLabel(); self.user_label.setObjectName("userLabel"); self.user_label.setWordWrap(True); side.addSpacing(16)
         self.nav_buttons = {}
         self.nav_groups = {}
@@ -169,8 +173,16 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         outer.addWidget(self.sidebar); outer.addWidget(wrapper, 1)
         self.setStyleSheet(STYLESHEET)
 
+    def _tt(self, widget, english, setter="setText"):
+        """Set a translated text on a page widget and remember it so a language switch updates it."""
+        self._tracked_texts.append((widget, setter, english))
+        getattr(widget, setter)(self.t(english))
+        return widget
+
     def _new_table(self, headers):
-        table = QTableWidget(0, len(headers)); table.setHorizontalHeaderLabels(headers)
+        table = QTableWidget(0, len(headers)); table.setHorizontalHeaderLabels([self.t(h) for h in headers])
+        if getattr(self, "_building", False):
+            self._tracked_tables.append((table, list(headers)))
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -185,6 +197,10 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
 
     def _translate_ui(self):
         self.setWindowTitle(self.t("app"))
+        for widget, setter, english in self._tracked_texts:
+            getattr(widget, setter)(self.t(english))
+        for table, headers in self._tracked_tables:
+            table.setHorizontalHeaderLabels([self.t(h) for h in headers])
         self.user_label.setText(f"{self.current_user['username']} · {self.t('admin') if self.is_admin() else self.t('cashier_role')}")
         self.language_label.setText(self.t("language"))
         self.language_box.blockSignals(True)
@@ -223,7 +239,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.resume_sale_button.setText(f"{self.t('resume_sale')} (F9)")
         self.open_shift_button.setText(self.t("open_shift")); self.cash_in_button.setText(self.t("cash_in")); self.cash_out_button.setText(self.t("cash_out")); self.close_shift_button.setText(self.t("close_shift"))
         if self.is_admin():
-            self.add_customer_button.setText(self.t("add_customer")); self.add_supplier_button.setText(self.t("add_supplier")); self.supplier_purchase_button.setText(self.t("receive_purchase")); self.new_purchase_button.setText(self.t("receive_purchase")); self.supplier_payment_button.setText("Record supplier payment")
+            self.add_customer_button.setText(self.t("add_customer")); self.add_supplier_button.setText(self.t("add_supplier")); self.supplier_purchase_button.setText(self.t("receive_purchase")); self.new_purchase_button.setText(self.t("receive_purchase")); self.supplier_payment_button.setText(self.t("Record supplier payment"))
             self.process_return_button.setText(self.t("process_return")); self.finance_refresh_button.setText(self.t("refresh_report")); self.add_expense_button.setText(self.t("add_expense")); self.print_labels_button.setText(self.t("print_labels"))
             self.label_search.setPlaceholderText(self.t("search"))
             self.product_search.setPlaceholderText(self.t("search")); self.add_product_button.setText(self.t("add_product")); self.edit_product_button.setText(self.t("edit_product")); self.deactivate_product_button.setText(self.t("delete_product"))
@@ -233,8 +249,8 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.export_button.setText(self.t("export_csv")); self.report_table.setHorizontalHeaderLabels([self.t("sale_id"), self.t("date"), self.t("method"), self.t("amount"), self.t("cashier")])
             self.create_user_button.setText(self.t("create_user")); self.user_toggle_button.setText(self.t("enable") + " / " + self.t("disable")); self.reset_password_button.setText(self.t("reset_password"))
             if hasattr(self, "expiry_table"):
-                self.expiry_refresh_button.setText("Refresh"); self.expiry_writeoff_button.setText("Write off selected batch")
-                self.expiry_table.setHorizontalHeaderLabels(["Product", "Barcode", "Batch", "Expiry date", "Days left", "Remaining qty"])
+                self.expiry_refresh_button.setText(self.t("Refresh")); self.expiry_writeoff_button.setText(self.t("Write off selected batch"))
+                self.expiry_table.setHorizontalHeaderLabels([self.t("Product"), self.t("Barcode"), self.t("Batch"), self.t("Expiry date"), self.t("Days left"), self.t("Remaining qty")])
             if hasattr(self, "stocktake_start_button"):
                 self.stocktake_notes.setPlaceholderText(self.t("stocktake_notes_ph")); self.stocktake_start_button.setText(self.t("start_stocktake"))
                 self.stocktake_refresh_button.setText(self.t("refresh")); self.stocktake_count_group.setTitle(self.t("count_instructions"))
@@ -242,13 +258,13 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
                 self.stocktake_manage_units_button.setText(self.t("manage_package_units")); self.stocktake_unit_label.setText(self.t("count_unit"))
                 self.stocktake_quantity_label.setText(self.t("quantity")); self.stocktake_add_count_button.setText(self.t("add_count"))
                 self.stocktake_replace_count_button.setText(self.t("set_exact_total")); self.stocktake_approve_button.setText(self.t("approve_stocktake"))
-                self.stocktake_cancel_button.setText(self.t("cancel_draft")); self.stocktake_sessions_table.setHorizontalHeaderLabels(["Reference", "Status", "Created", "Created by", "Counted products", "Variance (base units)"])
+                self.stocktake_cancel_button.setText(self.t("cancel_draft")); self.stocktake_sessions_table.setHorizontalHeaderLabels([self.t("Reference"), self.t("Status"), self.t("Created"), self.t("Created by"), self.t("Counted products"), self.t("Variance (base units)")])
                 self.stocktake_lines_table.setHorizontalHeaderLabels([self.t("product"), self.t("book_stock"), self.t("physical_count"), self.t("variance"), self.t("base_unit"), self.t("last_counted_by")])
             if self.is_admin():
-                self.dashboard_low_table.setHorizontalHeaderLabels(["Product", "Barcode", "Stock"])
-                self.dashboard_expiry_table.setHorizontalHeaderLabels(["Product", "Batch", "Expiry", "Qty", "Days"])
-                self.dashboard_top_table.setHorizontalHeaderLabels(["Product", "Qty sold", "Revenue"])
-                self.dashboard_daily_table.setHorizontalHeaderLabels(["Date", "Sales"])
+                self.dashboard_low_table.setHorizontalHeaderLabels([self.t("Product"), self.t("Barcode"), self.t("Stock")])
+                self.dashboard_expiry_table.setHorizontalHeaderLabels([self.t("Product"), self.t("Batch"), self.t("Expiry"), self.t("Qty"), self.t("Days")])
+                self.dashboard_top_table.setHorizontalHeaderLabels([self.t("Product"), self.t("Qty sold"), self.t("Revenue")])
+                self.dashboard_daily_table.setHorizontalHeaderLabels([self.t("Date"), self.t("Sales")])
             self.store_name_input.setText(db.get_setting("store_name", "Retail POS")); self.threshold_input.setValue(int(db.get_setting("low_stock_threshold", "5")))
             self.server_url_input.setText(network.get_server_url())
             self.auto_backup_checkbox.setChecked(db.get_setting("auto_backup_enabled", "1") == "1")
@@ -261,7 +277,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.currency_after_checkbox.setChecked(db.get_setting("currency_symbol_after", "0") == "1")
             self.default_tax_input.setCurrentText(db.get_setting("default_tax_rate", "0"))
             self.quick_cash_input.setText(db.get_setting("quick_cash", "10,20,50,100"))
-            self.save_settings_button.setText(self.t("save_settings")); self.backup_button.setText(self.t("backup")); self.restore_button.setText("Restore backup")
+            self.save_settings_button.setText(self.t("save_settings")); self.backup_button.setText(self.t("backup")); self.restore_button.setText(self.t("Restore backup"))
             self.refresh_backup_status()
         if self.language == "ar":
             self.setLayoutDirection(Qt.RightToLeft)

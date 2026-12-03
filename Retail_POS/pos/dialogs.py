@@ -8,6 +8,7 @@ from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
 from .camera import CameraDialog
 from .images import absolute_image_path
+from .auth import _t
 from .receipts import currency_symbol
 
 TAX_RATE_CHOICES = ("0", "7", "10", "14", "20")
@@ -29,22 +30,22 @@ class ProductDialog(QDialog):
         self.barcode = QLineEdit()
         self.scale_code = QLineEdit()
         self.scale_code.setMaxLength(5)
-        self.scale_code.setPlaceholderText("5 digits, e.g. 00123; for products priced per kg")
-        self.scale_code.setToolTip("Assign the same 5-digit PLU in your weighing scale. Leave blank for ordinary products.")
+        self.scale_code.setPlaceholderText(_t("5 digits, e.g. 00123; for products priced per kg"))
+        self.scale_code.setToolTip(_t("Assign the same 5-digit PLU in your weighing scale. Leave blank for ordinary products."))
         self.name = QLineEdit()
         self.barcode.returnPressed.connect(self.name.setFocus)
         self.category = QLineEdit()
         self.base_unit = QLineEdit("piece")
         self.base_unit.setMaxLength(24)
-        self.base_unit.setToolTip("The unit used for stock and price, e.g. piece, kg, litre.")
+        self.base_unit.setToolTip(_t("The unit used for stock and price, e.g. piece, kg, litre."))
         self.cost = QDoubleSpinBox(); self.cost.setRange(0, 999999999); self.cost.setDecimals(2); self.cost.setPrefix(currency_symbol() + " ")
         self.price = QDoubleSpinBox(); self.price.setRange(0, 999999999); self.price.setDecimals(2); self.price.setPrefix(currency_symbol() + " ")
         self.stock = QDoubleSpinBox(); self.stock.setRange(0, 999999999); self.stock.setDecimals(3)
         self.tax_rate = QComboBox(); self.tax_rate.setEditable(True)
         self.tax_rate.addItems(TAX_RATE_CHOICES)
-        self.tax_rate.setToolTip("Tax percentage included in the selling price (Morocco TVA: 20, 14, 10, 7 or 0).")
-        self.price.setToolTip("For products with a Scale PLU, enter the selling price per kilogram.")
-        self.stock.setToolTip("For products with a Scale PLU, maintain stock in kilograms.")
+        self.tax_rate.setToolTip(_t("Tax percentage included in the selling price (Morocco TVA: 20, 14, 10, 7 or 0)."))
+        self.price.setToolTip(_t("For products with a Scale PLU, enter the selling price per kilogram."))
+        self.stock.setToolTip(_t("For products with a Scale PLU, maintain stock in kilograms."))
         for label, widget in [("barcode", self.barcode), ("scale_plu", self.scale_code), ("name", self.name), ("category", self.category), ("base_unit", self.base_unit), ("cost_price", self.cost), ("selling_price", self.price), ("tax_rate", self.tax_rate), ("stock", self.stock)]:
             form.addRow(self.t(label), widget)
         root.addLayout(form)
@@ -144,7 +145,7 @@ class ReceiptDialog(QDialog):
             if printing.print_text(self.text.toPlainText(), self):
                 self.accept()
         except Exception as exc:
-            QMessageBox.warning(self, "Print receipt", str(exc))
+            QMessageBox.warning(self, _t("Print receipt"), str(exc))
 
 
 class PromotionDialog(QDialog):
@@ -163,8 +164,8 @@ class PromotionDialog(QDialog):
             field.setCalendarPopup(True)
             field.setDisplayFormat("yyyy-MM-dd")
         self.kind = QComboBox()
-        self.kind.addItem("Percentage discount", "percent")
-        self.kind.addItem("Fixed-price bundle", "bundle")
+        self.kind.addItem(_t("Percentage discount"), "percent")
+        self.kind.addItem(_t("Fixed-price bundle"), "bundle")
         self.kind.setCurrentIndex(self.kind.findData(offer.get("kind", "percent")))
         self.value = QDoubleSpinBox()
         self.value.setRange(0.01, 999999999)
@@ -173,16 +174,16 @@ class PromotionDialog(QDialog):
         self.bundle_qty.setRange(2, 999999)
         self.bundle_qty.setValue(offer.get("bundle_qty", 2))
         self.coupon = QLineEdit(offer.get("coupon", ""))
-        self.members_only = QCheckBox("Require a registered customer")
+        self.members_only = QCheckBox(_t("Require a registered customer"))
         self.members_only.setChecked(bool(offer.get("members_only")))
-        form.addRow("Offer name", self.name)
-        form.addRow("Starts on", self.starts_on)
-        form.addRow("Ends on", self.ends_on)
-        form.addRow("Offer type", self.kind)
+        form.addRow(_t("Offer name"), self.name)
+        form.addRow(_t("Starts on"), self.starts_on)
+        form.addRow(_t("Ends on"), self.ends_on)
+        form.addRow(_t("Offer type"), self.kind)
         self.value_label = QLabel()
         form.addRow(self.value_label, self.value)
-        form.addRow("Units per bundle", self.bundle_qty)
-        form.addRow("Coupon code (optional)", self.coupon)
+        form.addRow(_t("Units per bundle"), self.bundle_qty)
+        form.addRow(_t("Coupon code (optional)"), self.coupon)
         form.addRow(self.members_only)
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
@@ -213,7 +214,7 @@ class PromotionDialog(QDialog):
 class SupervisorApprovalDialog(QDialog):
     def __init__(self, summary, button_text, parent=None, *, request_reason=False):
         super().__init__(parent)
-        self.setWindowTitle("Supervisor approval")
+        self.setWindowTitle(_t("Supervisor approval"))
         layout = QVBoxLayout(self)
         review = QLabel(summary)
         review.setTextFormat(Qt.PlainText)
@@ -223,14 +224,14 @@ class SupervisorApprovalDialog(QDialog):
         self.reason = QLineEdit()
         self.reason.setMaxLength(250)
         if request_reason:
-            form.addRow("Reason", self.reason)
+            form.addRow(_t("Reason"), self.reason)
         else:
             self.reason.hide()
         self.username = QLineEdit()
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        form.addRow("Administrator username", self.username)
-        form.addRow("Administrator password", self.password)
+        form.addRow(_t("Administrator username"), self.username)
+        form.addRow(_t("Administrator password"), self.password)
         layout.addLayout(form)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText(button_text)

@@ -31,10 +31,10 @@ class CashScreen:
         self.cash_status = QLabel(); self.cash_status.setStyleSheet("font-size:16px;font-weight:600;background:white;padding:16px;border-radius:10px")
         layout.addWidget(self.cash_status)
         row = QHBoxLayout()
-        self.open_shift_button = QPushButton("Open shift"); self.open_shift_button.setObjectName("primary"); self.open_shift_button.clicked.connect(self.open_shift)
-        self.cash_in_button = QPushButton("Cash in"); self.cash_in_button.setObjectName("secondary"); self.cash_in_button.clicked.connect(lambda: self.record_cash_movement("CASH_IN"))
-        self.cash_out_button = QPushButton("Cash out"); self.cash_out_button.setObjectName("secondary"); self.cash_out_button.clicked.connect(lambda: self.record_cash_movement("CASH_OUT"))
-        self.close_shift_button = QPushButton("Close shift / count cash"); self.close_shift_button.setObjectName("danger"); self.close_shift_button.clicked.connect(self.close_shift)
+        self.open_shift_button = self._tt(QPushButton(), "Open shift"); self.open_shift_button.setObjectName("primary"); self.open_shift_button.clicked.connect(self.open_shift)
+        self.cash_in_button = self._tt(QPushButton(), "Cash in"); self.cash_in_button.setObjectName("secondary"); self.cash_in_button.clicked.connect(lambda: self.record_cash_movement("CASH_IN"))
+        self.cash_out_button = self._tt(QPushButton(), "Cash out"); self.cash_out_button.setObjectName("secondary"); self.cash_out_button.clicked.connect(lambda: self.record_cash_movement("CASH_OUT"))
+        self.close_shift_button = self._tt(QPushButton(), "Close shift / count cash"); self.close_shift_button.setObjectName("danger"); self.close_shift_button.clicked.connect(self.close_shift)
         for b in (self.open_shift_button, self.cash_in_button, self.cash_out_button, self.close_shift_button): row.addWidget(b)
         row.addStretch(); layout.addLayout(row)
         self.shift_table = self._new_table(["Shift", "Cashier", "Opened", "Opening", "Counted", "Variance", "Status"])
@@ -47,7 +47,7 @@ class CashScreen:
                 self.refresh_cash(); return
         except Exception as exc:
             QMessageBox.warning(self, self.t("app"), str(exc)); return
-        answer = QMessageBox.question(self, "Cash register", "No open cash shift was found. Open a shift now?", QMessageBox.Yes | QMessageBox.No)
+        answer = QMessageBox.question(self, self.t("Cash register"), self.t("No open cash shift was found. Open a shift now?"), QMessageBox.Yes | QMessageBox.No)
         if answer == QMessageBox.Yes:
             self.open_shift()
         else:
@@ -65,7 +65,7 @@ class CashScreen:
                     f"Cash sales: {money(summary['cash_sales'])} · Cash in: {money(summary['cash_in'])} · Cash out/refunds: {money(summary['cash_out'] + summary['cash_refunds'])}"
                 )
             else:
-                self.cash_status.setText("No open shift for this user. Open a shift and enter the starting cash float before selling.")
+                self.cash_status.setText(self.t("No open shift for this user. Open a shift and enter the starting cash float before selling."))
             rows = db.list_cash_shifts()
             if not self.is_admin(): rows = [r for r in rows if r["cashier"] == self.current_user["username"]]
             self._fill_table(self.shift_table, rows, lambda r: [r["id"], r["cashier"], r["opened_at"], money(r["opening_cash"]), money(r["counted_cash"] or 0), money(r["variance"] or 0), r["status"]])
@@ -74,18 +74,18 @@ class CashScreen:
 
     def open_shift(self):
         if db.active_shift(self.current_user["username"]):
-            QMessageBox.information(self, "Cash register", "You already have an open shift."); self.refresh_cash(); return
-        amount, ok = QInputDialog.getDouble(self, "Open cash shift", f"Opening cash float ({currency_symbol()})", 0, 0, 999999999, 2)
+            QMessageBox.information(self, self.t("Cash register"), self.t("You already have an open shift.")); self.refresh_cash(); return
+        amount, ok = QInputDialog.getDouble(self, self.t("Open cash shift"), f"Opening cash float ({currency_symbol()})", 0, 0, 999999999, 2)
         if not ok: return
         try: shift_id = db.open_cash_shift(self.current_user["username"], amount)
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
-        QMessageBox.information(self, "Cash register", f"Shift #{shift_id} opened with {money(amount)}.")
+        QMessageBox.information(self, self.t("Cash register"), f"Shift #{shift_id} opened with {money(amount)}.")
         self.refresh_cash(); self.show_page("checkout")
 
     def record_cash_movement(self, movement_type):
-        amount, ok = QInputDialog.getDouble(self, "Cash movement", f"Amount ({currency_symbol()})", 0, 0.01, 999999999, 2)
+        amount, ok = QInputDialog.getDouble(self, self.t("Cash movement"), f"Amount ({currency_symbol()})", 0, 0.01, 999999999, 2)
         if not ok: return
-        note, ok = QInputDialog.getText(self, "Cash movement", "Reason / note")
+        note, ok = QInputDialog.getText(self, self.t("Cash movement"), self.t("Reason / note"))
         if not ok: return
         try: db.cash_movement(self.current_user["username"], movement_type, amount, note)
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
@@ -94,12 +94,12 @@ class CashScreen:
     def close_shift(self):
         shift = db.active_shift(self.current_user["username"])
         if not shift:
-            QMessageBox.information(self, "Cash register", "There is no open shift to close."); return
+            QMessageBox.information(self, self.t("Cash register"), self.t("There is no open shift to close.")); return
         summary = db.cash_shift_summary(shift["id"])
         expected = float(summary["expected_cash"])
-        counted, ok = QInputDialog.getDouble(self, "Close shift", f"Count the cash in the drawer.\nExpected cash: {money(expected)}\n\nCounted cash ({currency_symbol()})", expected, 0, 999999999, 2)
+        counted, ok = QInputDialog.getDouble(self, self.t("Close shift"), f"Count the cash in the drawer.\nExpected cash: {money(expected)}\n\nCounted cash ({currency_symbol()})", expected, 0, 999999999, 2)
         if not ok: return
         try: result = db.close_cash_shift(self.current_user["username"], counted)
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
-        QMessageBox.information(self, "Shift closing", f"Shift #{result['shift_id']} closed.\nExpected: {money(result['expected_cash'])}\nCounted: {money(result['counted_cash'])}\nDifference: {money(result['variance'])}")
+        QMessageBox.information(self, self.t("Shift closing"), f"Shift #{result['shift_id']} closed.\nExpected: {money(result['expected_cash'])}\nCounted: {money(result['counted_cash'])}\nDifference: {money(result['variance'])}")
         self.refresh_cash()

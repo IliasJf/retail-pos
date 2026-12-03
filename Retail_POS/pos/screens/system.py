@@ -57,12 +57,12 @@ class SystemScreens:
             self.language_box.addItem(label, code)
         self.language_box.currentIndexChanged.connect(self.change_language)
         form.addRow(self.language_label, self.language_box)
-        change_password_button = QPushButton("Change my password")
+        change_password_button = self._tt(QPushButton(), "Change my password")
         change_password_button.setObjectName("secondary")
         change_password_button.clicked.connect(self.change_own_password)
         form.addRow(change_password_button)
         # Receipt printer and cash drawer are saved on this computer only.
-        self.printer_box = QComboBox(); self.printer_box.addItem("Ask every time (print dialog)", "")
+        self.printer_box = QComboBox(); self.printer_box.addItem(self.t("Ask every time (print dialog)"), "")
         for name in printing.available_printers():
             self.printer_box.addItem(name, name)
         saved_printer = printing.receipt_printer()
@@ -73,16 +73,16 @@ class SystemScreens:
         for label, width in printing.WIDTHS.items():
             self.receipt_width_box.addItem(label, width)
         self.receipt_width_box.setCurrentIndex(max(0, self.receipt_width_box.findData(printing.receipt_width())))
-        self.auto_print_checkbox = QCheckBox("Print the receipt automatically after each sale")
+        self.auto_print_checkbox = self._tt(QCheckBox(), "Print the receipt automatically after each sale")
         self.auto_print_checkbox.setChecked(printing.auto_print())
-        self.drawer_checkbox = QCheckBox("Open the cash drawer on cash sales (drawer connected to the receipt printer)")
+        self.drawer_checkbox = self._tt(QCheckBox(), "Open the cash drawer on cash sales (drawer connected to the receipt printer)")
         self.drawer_checkbox.setChecked(printing.drawer_enabled())
-        save_printer = QPushButton("Save printer settings"); save_printer.setObjectName("secondary")
+        save_printer = self._tt(QPushButton(), "Save printer settings"); save_printer.setObjectName("secondary")
         save_printer.clicked.connect(self.save_printer_settings)
-        test_drawer = QPushButton("Test cash drawer"); test_drawer.clicked.connect(self.test_cash_drawer)
-        form.addRow(QLabel("This register's printer"))
-        form.addRow("Receipt printer", self.printer_box)
-        form.addRow("Paper width", self.receipt_width_box)
+        test_drawer = self._tt(QPushButton(), "Test cash drawer"); test_drawer.clicked.connect(self.test_cash_drawer)
+        form.addRow(self._tt(QLabel(), "This register's printer"))
+        form.addRow(self._tt(QLabel(), "Receipt printer"), self.printer_box)
+        form.addRow(self._tt(QLabel(), "Paper width"), self.receipt_width_box)
         form.addRow(self.auto_print_checkbox)
         form.addRow(self.drawer_checkbox)
         form.addRow(save_printer)
@@ -91,48 +91,48 @@ class SystemScreens:
         if not self.is_admin():
             return
         self.store_name_input = QLineEdit(); self.threshold_input = QSpinBox(); self.threshold_input.setRange(0, 999999)
-        self.server_url_input = QLineEdit(); self.server_url_input.setPlaceholderText("Example: http://192.168.1.10:8000")
-        self.auto_backup_checkbox = QCheckBox("Enable database backups at startup and day close")
-        self.scale_barcode_checkbox = QCheckBox("Enable variable-weight / scale barcodes")
-        self.scale_barcode_checkbox.setToolTip("Read scale-printed EAN-13 labels using the configured local prefix/data layout.")
+        self.server_url_input = QLineEdit(); self._tt(self.server_url_input, "Example: http://192.168.1.10:8000", "setPlaceholderText")
+        self.auto_backup_checkbox = self._tt(QCheckBox(), "Enable database backups at startup and day close")
+        self.scale_barcode_checkbox = self._tt(QCheckBox(), "Enable variable-weight / scale barcodes")
+        self._tt(self.scale_barcode_checkbox, "Read scale-printed EAN-13 labels using the configured local prefix/data layout.", "setToolTip")
         self.scale_prefixes_input = QLineEdit("20=weight,21=price")
-        self.scale_prefixes_input.setToolTip("EAN-13 examples: 20=weight (encoded grams), 21=price (encoded cents). Format: 20=weight,21=price")
+        self._tt(self.scale_prefixes_input, "EAN-13 examples: 20=weight (encoded grams), 21=price (encoded cents). Format: 20=weight,21=price", "setToolTip")
         self.save_settings_button = QPushButton(); self.save_settings_button.setObjectName("primary"); self.save_settings_button.clicked.connect(self.save_settings)
         self.backup_button = QPushButton(); self.backup_button.setObjectName("secondary"); self.backup_button.clicked.connect(self.backup_db)
-        self.restore_button = QPushButton("Restore backup"); self.restore_button.setObjectName("secondary"); self.restore_button.clicked.connect(self.restore_db)
+        self.restore_button = self._tt(QPushButton(), "Restore backup"); self.restore_button.setObjectName("secondary"); self.restore_button.clicked.connect(self.restore_db)
         self.backup_status_label = QLabel()
         self.backup_status_label.setTextFormat(Qt.PlainText)
         self.backup_status_label.setWordWrap(True)
-        self.verify_backup_button = QPushButton("Back up and verify now")
+        self.verify_backup_button = self._tt(QPushButton(), "Back up and verify now")
         self.verify_backup_button.setObjectName("secondary")
         self.verify_backup_button.clicked.connect(self.run_verified_backup)
-        form.addRow("Store name", self.store_name_input); form.addRow("Low stock threshold", self.threshold_input)
+        form.addRow(self._tt(QLabel(), "Store name"), self.store_name_input); form.addRow(self._tt(QLabel(), "Low stock threshold"), self.threshold_input)
         # Store identity, tax and currency (shared by every register).
-        self.store_address_input = QLineEdit(); self.store_address_input.setPlaceholderText("Printed under the store name on receipts")
-        self.tax_id_input = QLineEdit(); self.tax_id_input.setPlaceholderText("Example: ICE 001234567000089")
-        self.currency_code_input = QLineEdit(); self.currency_code_input.setMaxLength(3); self.currency_code_input.setPlaceholderText("MAD, USD, EUR…")
-        self.currency_symbol_input = QLineEdit(); self.currency_symbol_input.setMaxLength(5); self.currency_symbol_input.setPlaceholderText("DH, $, €")
-        self.currency_after_checkbox = QCheckBox("Show the symbol after the amount (12.50 DH)")
+        self.store_address_input = QLineEdit(); self._tt(self.store_address_input, "Printed under the store name on receipts", "setPlaceholderText")
+        self.tax_id_input = QLineEdit(); self._tt(self.tax_id_input, "Example: ICE 001234567000089", "setPlaceholderText")
+        self.currency_code_input = QLineEdit(); self.currency_code_input.setMaxLength(3); self._tt(self.currency_code_input, "MAD, USD, EUR…", "setPlaceholderText")
+        self.currency_symbol_input = QLineEdit(); self.currency_symbol_input.setMaxLength(5); self._tt(self.currency_symbol_input, "DH, $, €", "setPlaceholderText")
+        self.currency_after_checkbox = self._tt(QCheckBox(), "Show the symbol after the amount (12.50 DH)")
         self.default_tax_input = QComboBox(); self.default_tax_input.setEditable(True); self.default_tax_input.addItems(["0", "7", "10", "14", "20"])
-        self.quick_cash_input = QLineEdit(); self.quick_cash_input.setPlaceholderText("Example: 20,50,100,200")
-        form.addRow(QLabel("Receipt, tax and currency"))
-        form.addRow("Store address", self.store_address_input)
-        form.addRow("Tax ID (ICE)", self.tax_id_input)
-        form.addRow("Currency code", self.currency_code_input)
-        form.addRow("Currency symbol", self.currency_symbol_input)
+        self.quick_cash_input = QLineEdit(); self._tt(self.quick_cash_input, "Example: 20,50,100,200", "setPlaceholderText")
+        form.addRow(self._tt(QLabel(), "Receipt, tax and currency"))
+        form.addRow(self._tt(QLabel(), "Store address"), self.store_address_input)
+        form.addRow(self._tt(QLabel(), "Tax ID (ICE)"), self.tax_id_input)
+        form.addRow(self._tt(QLabel(), "Currency code"), self.currency_code_input)
+        form.addRow(self._tt(QLabel(), "Currency symbol"), self.currency_symbol_input)
         form.addRow(self.currency_after_checkbox)
-        form.addRow("Default tax rate for new products (%)", self.default_tax_input)
-        form.addRow("Quick cash buttons", self.quick_cash_input)
-        form.addRow("Central server URL (optional)", self.server_url_input)
-        connection_help = QLabel("Leave blank for this PC's local database. Set the host URL on cashier PCs and restart.")
+        form.addRow(self._tt(QLabel(), "Default tax rate for new products (%)"), self.default_tax_input)
+        form.addRow(self._tt(QLabel(), "Quick cash buttons"), self.quick_cash_input)
+        form.addRow(self._tt(QLabel(), "Central server URL (optional)"), self.server_url_input)
+        connection_help = self._tt(QLabel(), "Leave blank for this PC's local database. Set the host URL on cashier PCs and restart.")
         connection_help.setWordWrap(True)
         form.addRow(connection_help)
         form.addRow(self.auto_backup_checkbox)
         form.addRow(self.backup_status_label)
         form.addRow(self.verify_backup_button)
         form.addRow(self.scale_barcode_checkbox)
-        form.addRow("Scale barcode prefixes", self.scale_prefixes_input)
-        scale_help = QLabel("Example local layout only: EAN-13 = 2-digit prefix + 5-digit PLU + 5-digit value + check digit. Weight value is grams; price value is cents. Your scale and local GS1 rules may use a different layout.")
+        form.addRow(self._tt(QLabel(), "Scale barcode prefixes"), self.scale_prefixes_input)
+        scale_help = self._tt(QLabel(), "Example local layout only: EAN-13 = 2-digit prefix + 5-digit PLU + 5-digit value + check digit. Weight value is grams; price value is cents. Your scale and local GS1 rules may use a different layout.")
         scale_help.setWordWrap(True)
         form.addRow(scale_help)
         form.addRow(self.save_settings_button); form.addRow(self.backup_button); form.addRow(self.restore_button)
@@ -140,7 +140,7 @@ class SystemScreens:
 
     def change_own_password(self):
         if ChangePasswordDialog(self.current_user["username"], parent=self).exec() == ChangePasswordDialog.Accepted:
-            QMessageBox.information(self, self.t("app"), "Your password was changed.")
+            QMessageBox.information(self, self.t("app"), self.t("Your password was changed."))
 
     def _make_activity(self):
         page = QWidget(); layout = QVBoxLayout(page)
@@ -174,7 +174,7 @@ class SystemScreens:
         user = self._selected_user()
         if not user: QMessageBox.information(self, self.t("app"), self.t("select_product")); return
         if user["id"] == self.current_user["id"]:
-            QMessageBox.warning(self, self.t("app"), "You cannot disable the account currently in use."); return
+            QMessageBox.warning(self, self.t("app"), self.t("You cannot disable the account currently in use.")); return
         db.set_user_active(user["id"], not bool(user["active"])); self.refresh_users()
 
     def reset_user_password(self):
@@ -185,20 +185,20 @@ class SystemScreens:
         if not ok: return
         try: db.reset_user_password(user["id"], password)
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
-        QMessageBox.information(self, self.t("app"), "Password updated.")
+        QMessageBox.information(self, self.t("app"), self.t("Password updated."))
 
     def save_printer_settings(self):
         printing.save_preferences(self.printer_box.currentData(), self.receipt_width_box.currentData(),
                                   self.auto_print_checkbox.isChecked(), self.drawer_checkbox.isChecked())
         if self.auto_print_checkbox.isChecked() and not self.printer_box.currentData():
-            QMessageBox.information(self, self.t("app"), "Printer settings saved. Choose a printer to print without the dialog.")
+            QMessageBox.information(self, self.t("app"), self.t("Printer settings saved. Choose a printer to print without the dialog."))
         else:
-            QMessageBox.information(self, self.t("app"), "Printer settings saved for this computer.")
+            QMessageBox.information(self, self.t("app"), self.t("Printer settings saved for this computer."))
 
     def test_cash_drawer(self):
         opened, message = printing.open_cash_drawer(self.printer_box.currentData())
         if opened:
-            QMessageBox.information(self, self.t("app"), "Drawer command sent.")
+            QMessageBox.information(self, self.t("app"), self.t("Drawer command sent."))
         else:
             QMessageBox.warning(self, self.t("app"), message)
 
@@ -211,7 +211,7 @@ class SystemScreens:
                 raise ValueError
             quick_cash = parse_quick_cash(self.quick_cash_input.text())
         except ValueError:
-            QMessageBox.warning(self, self.t("app"), "Enter a default tax rate from 0 to 99 and quick cash amounts like 20,50,100."); return
+            QMessageBox.warning(self, self.t("app"), self.t("Enter a default tax rate from 0 to 99 and quick cash amounts like 20,50,100.")); return
         db.set_setting("store_address", self.store_address_input.text().strip())
         db.set_setting("tax_id", self.tax_id_input.text().strip())
         db.set_setting("currency", (self.currency_code_input.text().strip() or "USD").upper())
@@ -243,9 +243,9 @@ class SystemScreens:
                 except Exception as exc:
                     QMessageBox.warning(self, self.t("app"), f"Server URL saved, but it could not be reached: {exc}\nCheck the address and restart after the server is available.")
             else:
-                QMessageBox.information(self, self.t("app"), "Local database selected. Restart the POS to apply the change.")
+                QMessageBox.information(self, self.t("app"), self.t("Local database selected. Restart the POS to apply the change."))
             return
-        QMessageBox.information(self, self.t("app"), "Settings saved."); self.refresh_dashboard()
+        QMessageBox.information(self, self.t("app"), self.t("Settings saved.")); self.refresh_dashboard()
 
     def backup_db(self):
         if not self.require_admin(): return
@@ -259,11 +259,11 @@ class SystemScreens:
     def restore_db(self):
         if not self.require_admin(): return
         if network.enabled():
-            QMessageBox.warning(self, self.t("app"), "For a central installation, stop the POS server and restore the backup on the server PC.")
+            QMessageBox.warning(self, self.t("app"), self.t("For a central installation, stop the POS server and restore the backup on the server PC."))
             return
         path, _ = QFileDialog.getOpenFileName(self, "Choose backup to restore", str(BACKUP_DIR), "SQLite database (*.db)")
         if not path: return
-        answer = QMessageBox.warning(self, "Restore database", "This will replace the current product, sales, user and inventory data. Make a backup first. Continue?", QMessageBox.Yes | QMessageBox.No)
+        answer = QMessageBox.warning(self, self.t("Restore database"), self.t("This will replace the current product, sales, user and inventory data. Make a backup first. Continue?"), QMessageBox.Yes | QMessageBox.No)
         if answer != QMessageBox.Yes: return
         try:
             emergency = BACKUP_DIR / f"before_restore_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
@@ -271,7 +271,7 @@ class SystemScreens:
             db.restore_database(path)
         except Exception as exc:
             QMessageBox.critical(self, self.t("app"), f"Restore failed: {exc}"); return
-        QMessageBox.information(self, self.t("app"), "Backup restored. Close and restart the POS to reload the restored accounts and data.")
+        QMessageBox.information(self, self.t("app"), self.t("Backup restored. Close and restart the POS to reload the restored accounts and data."))
         self.close()
 
     def maybe_auto_backup(self):
@@ -320,7 +320,7 @@ class SystemScreens:
             result = db.run_verified_backup("manual", self.current_user["username"])
             if not result["ok"]:
                 raise RuntimeError(result["error"])
-            QMessageBox.information(self, self.t("app"), "Backup saved. Restoring it into a separate database passed verification.")
+            QMessageBox.information(self, self.t("app"), self.t("Backup saved. Restoring it into a separate database passed verification."))
         except Exception as exc:
             QMessageBox.warning(self, self.t("app"), f"Backup failed: {exc}")
         finally:

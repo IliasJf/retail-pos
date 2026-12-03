@@ -45,7 +45,7 @@ class CheckoutScreen:
         self.scan_button = QPushButton()
         self.scan_button.setObjectName("primary")
         self.scan_button.clicked.connect(self.scan_barcode)
-        self.search_button = QPushButton("Find product (F3)")
+        self.search_button = self._tt(QPushButton(), "Find product (F3)")
         self.search_button.clicked.connect(self.open_product_search)
         scan_row.addWidget(self.scan_input, 1)
         scan_row.addWidget(self.scan_button)
@@ -57,7 +57,7 @@ class CheckoutScreen:
         self.scan_error.setWordWrap(True)
         self.scan_error.setVisible(False)
         layout.addWidget(self.scan_error)
-        self.shortcut_help = QLabel("F1 scan · F2 quantity · F3 find · F4 exact cash · Del remove line · F8 hold · F9 resume · F12 pay · 12*barcode adds 12")
+        self.shortcut_help = self._tt(QLabel(), "F1 scan · F2 quantity · F3 find · F4 exact cash · Del remove line · F8 hold · F9 resume · F12 pay · 12*barcode adds 12")
         self.shortcut_help.setObjectName("fieldLabel")
         self.shortcut_help.setWordWrap(True)
         layout.addWidget(self.shortcut_help)
@@ -66,7 +66,7 @@ class CheckoutScreen:
         self.hold_sale_button.clicked.connect(self.hold_sale)
         self.resume_sale_button = QPushButton()
         self.resume_sale_button.clicked.connect(self.resume_sale)
-        receipt_lookup = QPushButton("Receipt lookup")
+        receipt_lookup = self._tt(QPushButton(), "Receipt lookup")
         receipt_lookup.clicked.connect(self.open_receipt_lookup)
         self.held_sale_status = QLabel()
         self.held_sale_status.setWordWrap(True)
@@ -113,7 +113,7 @@ class CheckoutScreen:
         self.customer_label = QLabel()
         self.customer_label.setObjectName("fieldLabel")
         self.customer_combo = QComboBox()
-        self.customer_combo.addItem("Walk-in customer", None)
+        self.customer_combo.addItem(self.t("Walk-in customer"), None)
         self.customer_combo.currentIndexChanged.connect(self.refresh_cart)
         summary.addWidget(self.customer_label)
         summary.addWidget(self.customer_combo)
@@ -125,9 +125,9 @@ class CheckoutScreen:
         summary.addWidget(self.payment_combo)
         coupon_row = QHBoxLayout()
         self.coupon_input = QLineEdit()
-        self.coupon_input.setPlaceholderText("Coupon code")
+        self._tt(self.coupon_input, "Coupon code", "setPlaceholderText")
         self.coupon_input.returnPressed.connect(self.apply_coupon)
-        apply_button = QPushButton("Apply")
+        apply_button = self._tt(QPushButton(), "Apply")
         apply_button.clicked.connect(self.apply_coupon)
         coupon_row.addWidget(self.coupon_input, 1)
         coupon_row.addWidget(apply_button)
@@ -190,7 +190,7 @@ class CheckoutScreen:
             amounts = parse_quick_cash(db.get_setting("quick_cash", "10,20,50,100"))
         except Exception:
             amounts = []
-        exact = QPushButton("Exact (F4)")
+        exact = QPushButton(self.t("Exact (F4)"))
         exact.clicked.connect(self.set_exact_cash)
         buttons = [exact]
         for amount in amounts:
@@ -251,14 +251,14 @@ class CheckoutScreen:
     def open_product_search(self, initial_text=""):
         """Find products by name or code, for items without a readable barcode."""
         dialog = QDialog(self)
-        dialog.setWindowTitle("Find product")
+        dialog.setWindowTitle(self.t("Find product"))
         dialog.resize(640, 460)
         layout = QVBoxLayout(dialog)
         query = QLineEdit(initial_text if isinstance(initial_text, str) else "")
-        query.setPlaceholderText("Type part of the product name or barcode")
+        query.setPlaceholderText(self.t("Type part of the product name or barcode"))
         table = self._new_table(["Product", "Barcode", "Price", "Stock"])
         table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        hint = QLabel("↑/↓ to choose, Enter to add, Esc to close")
+        hint = QLabel(self.t("↑/↓ to choose, Enter to add, Esc to close"))
         hint.setObjectName("fieldLabel")
         layout.addWidget(query); layout.addWidget(table, 1); layout.addWidget(hint)
         results = []
@@ -307,10 +307,10 @@ class CheckoutScreen:
     def set_price_override(self):
         index = self.cart_table.currentRow()
         if not 0 <= index < len(self.cart):
-            QMessageBox.information(self, "Price override", "Select a cart line first.")
+            QMessageBox.information(self, self.t("Price override"), self.t("Select a cart line first."))
             return
         item = self.cart[index]
-        value, ok = QInputDialog.getDouble(self, "Price override",
+        value, ok = QInputDialog.getDouble(self, self.t("Price override"),
                                           "Unit price in USD (-1 removes the override)",
                                           item.get("override_price", item["price"]), -1, 999999999, 2)
         if not ok:
@@ -318,7 +318,7 @@ class CheckoutScreen:
         if value == -1:
             self.clear_price_override(item)
         elif value < 0:
-            QMessageBox.warning(self, "Price override", "Enter -1 or a nonnegative unit price.")
+            QMessageBox.warning(self, self.t("Price override"), self.t("Enter -1 or a nonnegative unit price."))
             return
         elif self.is_admin():
             item["override_price"] = value
@@ -335,7 +335,7 @@ class CheckoutScreen:
             f"Cashier: {self.current_user['username']}\n{item['qty']:g} × {item['name']}\n"
             f"Regular unit price: {money(item['price'])}\nProposed unit price: {money(price)}"
         )
-        dialog = SupervisorApprovalDialog(summary, "Approve price", self, request_reason=True)
+        dialog = SupervisorApprovalDialog(summary, self.t("Approve price"), self, request_reason=True)
         while dialog.exec() == QDialog.Accepted:
             try:
                 return db.approve_price_override(self.current_user["username"], item["product_id"], item["qty"],
@@ -343,7 +343,7 @@ class CheckoutScreen:
                                                  regular_price=item["price"])
             except Exception as exc:
                 dialog.password.clear()
-                QMessageBox.warning(self, "Supervisor approval", str(exc))
+                QMessageBox.warning(self, self.t("Supervisor approval"), str(exc))
         return None
 
     @staticmethod
@@ -652,28 +652,28 @@ class CheckoutScreen:
 
     def open_receipt_lookup(self):
         dialog = QDialog(self)
-        dialog.setWindowTitle("Receipt lookup")
+        dialog.setWindowTitle(self.t("Receipt lookup"))
         dialog.resize(860, 660)
         layout = QVBoxLayout(dialog)
         filters = QHBoxLayout()
         number = QLineEdit()
-        number.setPlaceholderText("Receipt number")
+        number.setPlaceholderText(self.t("Receipt number"))
         number.setAccessibleName("Receipt number")
-        use_date = QCheckBox("On date")
+        use_date = QCheckBox(self.t("On date"))
         day = QDateEdit(QDate.currentDate())
         day.setCalendarPopup(True)
         day.setDisplayFormat("yyyy-MM-dd")
         day.setEnabled(False)
         use_date.toggled.connect(day.setEnabled)
         cashier = QLineEdit()
-        cashier.setPlaceholderText("Cashier username")
+        cashier.setPlaceholderText(self.t("Cashier username"))
         cashier.setAccessibleName("Cashier username")
         payment = QComboBox()
         payment.setAccessibleName("Payment method")
-        payment.addItem("All payments", "")
+        payment.addItem(self.t("All payments"), "")
         for method in ("Cash", "Card", "Other"):
             payment.addItem(method, method)
-        search = QPushButton("Search")
+        search = QPushButton(self.t("Search"))
         search.setObjectName("primary")
         for field in (number, use_date, day):
             filters.addWidget(field)
@@ -695,8 +695,8 @@ class CheckoutScreen:
         layout.addWidget(items_table, 1)
 
         actions = QHBoxLayout()
-        more = QPushButton("Load more")
-        duplicate = QPushButton("Print duplicate")
+        more = QPushButton(self.t("Load more"))
+        duplicate = QPushButton(self.t("Print duplicate"))
         return_button = QPushButton("Process return" if self.is_admin() else "Request refund")
         close_button = QPushButton(self.t("close"))
         actions.addWidget(more)
@@ -743,7 +743,7 @@ class CheckoutScreen:
                 raw = number.text().strip().removeprefix("#")
                 if raw and (not raw.isascii() or not raw.isdecimal() or len(raw) > 19 or
                             not 0 < int(raw) <= 9223372036854775807):
-                    status.setText("Enter a positive receipt number.")
+                    status.setText(self.t("Enter a positive receipt number."))
                     return
                 active_filters = {
                     "sale_id": int(raw) if raw else None,
@@ -809,7 +809,7 @@ class CheckoutScreen:
             return
         current = self.customer_combo.currentData()
         self.customer_combo.blockSignals(True)
-        self.customer_combo.clear(); self.customer_combo.addItem("Walk-in customer", None)
+        self.customer_combo.clear(); self.customer_combo.addItem(self.t("Walk-in customer"), None)
         try:
             for customer in db.list_customers():
                 self.customer_combo.addItem(f"{customer['name']} · {customer['phone'] or 'no phone'} · {customer['points']} pts", customer["id"])

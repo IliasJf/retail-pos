@@ -1,11 +1,21 @@
 from PySide6.QtWidgets import QDialog, QFormLayout, QLineEdit, QPushButton, QLabel, QVBoxLayout
-from .database import verify_login, default_admin_pending, change_own_password, MIN_PASSWORD_LENGTH
+from .database import verify_login, default_admin_pending, change_own_password, get_setting
+from .i18n import TRANSLATIONS
+
+
+def _t(text):
+    """Translate sign-in texts using the saved language (English if it cannot be read yet)."""
+    try:
+        language = get_setting("language", "en")
+    except Exception:
+        language = "en"
+    return TRANSLATIONS.get(language, {}).get(text, text)
 
 
 class LoginDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Retail POS — Sign in")
+        self.setWindowTitle(_t("Retail POS — Sign in"))
         self.setMinimumWidth(420)
         self.user = None
         layout = QVBoxLayout(self)
@@ -17,12 +27,12 @@ class LoginDialog(QDialog):
         form = QFormLayout()
         form.setVerticalSpacing(12)
         self.username = QLineEdit()
-        self.username.setPlaceholderText("Username")
+        self.username.setPlaceholderText(_t("Username"))
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("Password")
-        form.addRow("Username", self.username)
-        form.addRow("Password", self.password)
+        self.password.setPlaceholderText(_t("Password"))
+        form.addRow(_t("Username"), self.username)
+        form.addRow(_t("Password"), self.password)
         layout.addLayout(form)
         self.error = QLabel()
         self.error.setWordWrap(True)
@@ -30,11 +40,11 @@ class LoginDialog(QDialog):
         try:
             # Only show the published default login until it has been replaced.
             if default_admin_pending():
-                self.error.setText("First login: admin / admin123. You will be asked to choose a new password.")
+                self.error.setText(_t("First login: admin / admin123. You will be asked to choose a new password."))
         except Exception:
             pass
         layout.addWidget(self.error)
-        button = QPushButton("Sign in")
+        button = QPushButton(_t("Sign in"))
         button.setObjectName("primary")
         button.clicked.connect(self.try_login)
         layout.addWidget(button)
@@ -53,7 +63,7 @@ class LoginDialog(QDialog):
             self.user = user
             self.accept()
         else:
-            self.error.setText("Incorrect username or password.")
+            self.error.setText(_t("Incorrect username or password."))
             self.error.setStyleSheet("color:#dc2626")
             self.password.clear()
             self.password.setFocus()
@@ -65,14 +75,14 @@ class ChangePasswordDialog(QDialog):
     def __init__(self, username, *, forced=False, parent=None):
         super().__init__(parent)
         self.username = username
-        self.setWindowTitle("Choose a new password" if forced else "Change password")
+        self.setWindowTitle(_t("Choose a new password") if forced else _t("Change password"))
         self.setMinimumWidth(420)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 28, 28, 28)
         layout.setSpacing(16)
         intro = QLabel(
-            "This account is using a default or temporary password. Choose a new one to continue."
-            if forced else f"Change the password for {username}."
+            _t("This account is using a default or temporary password. Choose a new one to continue.")
+            if forced else _t("Change the password for {username}.").format(username=username)
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -83,15 +93,15 @@ class ChangePasswordDialog(QDialog):
         self.confirm = QLineEdit()
         for field in (self.current, self.new, self.confirm):
             field.setEchoMode(QLineEdit.Password)
-        form.addRow("Current password", self.current)
-        form.addRow(f"New password ({MIN_PASSWORD_LENGTH}+ characters)", self.new)
-        form.addRow("Repeat new password", self.confirm)
+        form.addRow(_t("Current password"), self.current)
+        form.addRow(_t("New password (8+ characters)"), self.new)
+        form.addRow(_t("Repeat new password"), self.confirm)
         layout.addLayout(form)
         self.error = QLabel()
         self.error.setWordWrap(True)
         self.error.setStyleSheet("color:#dc2626")
         layout.addWidget(self.error)
-        button = QPushButton("Save new password")
+        button = QPushButton(_t("Save new password"))
         button.setObjectName("primary")
         button.clicked.connect(self.save)
         layout.addWidget(button)
@@ -99,7 +109,7 @@ class ChangePasswordDialog(QDialog):
 
     def save(self):
         if self.new.text() != self.confirm.text():
-            self.error.setText("The new passwords do not match.")
+            self.error.setText(_t("The new passwords do not match."))
             return
         try:
             change_own_password(self.username, self.current.text(), self.new.text())

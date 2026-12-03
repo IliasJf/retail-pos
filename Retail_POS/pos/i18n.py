@@ -138,3 +138,9 @@ TRANSLATIONS["ar"].update({
 TRANSLATIONS["en"].update({"photo_short": "Photo", "payment_panel_title": "Payment", "amount_due": "Amount due"})
 TRANSLATIONS["fr"].update({"photo_short": "Photo", "payment_panel_title": "Paiement", "amount_due": "À payer"})
 TRANSLATIONS["ar"].update({"photo_short": "صورة", "payment_panel_title": "الدفع", "amount_due": "المبلغ المستحق"})
+
+# Screen texts written in English in the code (keys are the English text).
+from .i18n_extra import EN as _EXTRA_EN, FR as _EXTRA_FR, AR as _EXTRA_AR
+TRANSLATIONS["en"].update(_EXTRA_EN)
+TRANSLATIONS["fr"].update(_EXTRA_FR)
+TRANSLATIONS["ar"].update(_EXTRA_AR)

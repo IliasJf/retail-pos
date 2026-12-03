@@ -3,19 +3,20 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QMessageBox, QComboBox
+from .auth import _t
 
 
 class CameraDialog(QDialog):
     """Simple webcam snapshot dialog using OpenCV. USB webcams are supported."""
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Take product photo")
+        self.setWindowTitle(_t("Take product photo"))
         self.setMinimumSize(620, 470)
         self.capture = None
         self.last_frame = None
         self.saved_path = None
         layout = QVBoxLayout(self)
-        self.preview = QLabel("Camera preview")
+        self.preview = QLabel(_t("Camera preview"))
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumSize(560, 350)
         self.preview.setStyleSheet("background:#111827;color:#e5e7eb;border-radius:10px")
@@ -24,10 +25,10 @@ class CameraDialog(QDialog):
         self.camera_index = QComboBox()
         self.camera_index.addItems(["Camera 1", "Camera 2", "Camera 3"])
         self.camera_index.currentIndexChanged.connect(self.open_camera)
-        self.capture_button = QPushButton("Capture photo")
+        self.capture_button = QPushButton(_t("Capture photo"))
         self.capture_button.setObjectName("primary")
         self.capture_button.clicked.connect(self.take_photo)
-        cancel = QPushButton("Cancel")
+        cancel = QPushButton(_t("Cancel"))
         cancel.clicked.connect(self.reject)
         controls.addWidget(self.camera_index)
         controls.addStretch()
@@ -43,12 +44,12 @@ class CameraDialog(QDialog):
         try:
             import cv2
         except ImportError:
-            QMessageBox.warning(self, "Camera", "Webcam capture requires opencv-python. Install the project requirements.")
+            QMessageBox.warning(self, _t("Camera"), _t("Webcam capture requires opencv-python. Install the project requirements."))
             self.reject()
             return
         self.capture = cv2.VideoCapture(int(index), cv2.CAP_DSHOW if hasattr(cv2, "CAP_DSHOW") else 0)
         if not self.capture or not self.capture.isOpened():
-            self.preview.setText("Camera unavailable")
+            self.preview.setText(_t("Camera unavailable"))
             self.capture_button.setEnabled(False)
             return
         self.capture_button.setEnabled(True)
@@ -78,7 +79,7 @@ class CameraDialog(QDialog):
             self.saved_path = str(path)
             self.accept()
         except Exception as exc:
-            QMessageBox.warning(self, "Camera", str(exc))
+            QMessageBox.warning(self, _t("Camera"), str(exc))
 
     def close_camera(self):
         self.timer.stop()
