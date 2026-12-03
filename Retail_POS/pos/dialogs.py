@@ -8,6 +8,9 @@ from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtGui import QTextDocument
 from .camera import CameraDialog
 from .images import absolute_image_path
+from .receipts import currency_symbol
+
+TAX_RATE_CHOICES = ("0", "7", "10", "14", "20")
 
 
 class ProductDialog(QDialog):
@@ -34,12 +37,15 @@ class ProductDialog(QDialog):
         self.base_unit = QLineEdit("piece")
         self.base_unit.setMaxLength(24)
         self.base_unit.setToolTip("The unit used for stock and price, e.g. piece, kg, litre.")
-        self.cost = QDoubleSpinBox(); self.cost.setRange(0, 999999999); self.cost.setDecimals(2); self.cost.setPrefix("$ ")
-        self.price = QDoubleSpinBox(); self.price.setRange(0, 999999999); self.price.setDecimals(2); self.price.setPrefix("$ ")
+        self.cost = QDoubleSpinBox(); self.cost.setRange(0, 999999999); self.cost.setDecimals(2); self.cost.setPrefix(currency_symbol() + " ")
+        self.price = QDoubleSpinBox(); self.price.setRange(0, 999999999); self.price.setDecimals(2); self.price.setPrefix(currency_symbol() + " ")
         self.stock = QDoubleSpinBox(); self.stock.setRange(0, 999999999); self.stock.setDecimals(3)
+        self.tax_rate = QComboBox(); self.tax_rate.setEditable(True)
+        self.tax_rate.addItems(TAX_RATE_CHOICES)
+        self.tax_rate.setToolTip("Tax percentage included in the selling price (Morocco TVA: 20, 14, 10, 7 or 0).")
         self.price.setToolTip("For products with a Scale PLU, enter the selling price per kilogram.")
         self.stock.setToolTip("For products with a Scale PLU, maintain stock in kilograms.")
-        for label, widget in [("barcode", self.barcode), ("scale_plu", self.scale_code), ("name", self.name), ("category", self.category), ("base_unit", self.base_unit), ("cost_price", self.cost), ("selling_price", self.price), ("stock", self.stock)]:
+        for label, widget in [("barcode", self.barcode), ("scale_plu", self.scale_code), ("name", self.name), ("category", self.category), ("base_unit", self.base_unit), ("cost_price", self.cost), ("selling_price", self.price), ("tax_rate", self.tax_rate), ("stock", self.stock)]:
             form.addRow(self.t(label), widget)
         root.addLayout(form)
         photo_row = QHBoxLayout()
@@ -63,6 +69,7 @@ class ProductDialog(QDialog):
             self.cost.setValue(product["cost_price"] or 0)
             self.price.setValue(product["price"])
             self.stock.setValue(product["stock"])
+            self.tax_rate.setCurrentText(f"{float(product['tax_rate'] or 0):g}")
             self.update_preview()
         buttons_box = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons_box.button(QDialogButtonBox.Save).setText(self.t("save"))
@@ -96,7 +103,8 @@ class ProductDialog(QDialog):
 
     def values(self):
         return {"barcode": self.barcode.text().strip(), "scale_code": self.scale_code.text().strip(), "name": self.name.text().strip(), "category": self.category.text().strip(), "base_unit": self.base_unit.text().strip() or "piece",
-                "cost_price": self.cost.value(), "price": self.price.value(), "stock": self.stock.value(), "photo_source": self.photo_source}
+                "cost_price": self.cost.value(), "price": self.price.value(), "stock": self.stock.value(), "photo_source": self.photo_source,
+                "tax_rate": self.tax_rate.currentText().strip().rstrip("%") or "0"}
 
 
 class UserDialog(QDialog):
@@ -122,6 +130,7 @@ class ReceiptDialog(QDialog):
         self.resize(420, 560)
         layout = QVBoxLayout(self)
         self.text = QPlainTextEdit(); self.text.setReadOnly(True); self.text.setPlainText(receipt_text)
+        mono = self.text.font(); mono.setFamily("Consolas"); mono.setStyleHint(mono.StyleHint.Monospace); self.text.setFont(mono)
         layout.addWidget(self.text, 1)
         row = QHBoxLayout()
         self.print_button = QPushButton(translate("print_receipt")); self.print_button.setObjectName("primary")
@@ -130,12 +139,12 @@ class ReceiptDialog(QDialog):
         row.addWidget(self.print_button); row.addWidget(self.close_button); layout.addLayout(row)
 
     def print_receipt(self):
-        printer = QPrinter(QPrinter.HighResolution)
-        dialog = QPrintDialog(printer, self)
-        if dialog.exec() == QDialog.Accepted:
-            document = QTextDocument()
-            document.setPlainText(self.text.toPlainText())
-            document.print_(printer)
+        from . import printing
+        try:
+            if printing.print_text(self.text.toPlainText(), self):
+                self.accept()
+        except Exception as exc:
+            QMessageBox.warning(self, "Print receipt", str(exc))
 
 
 class PromotionDialog(QDialog):
@@ -185,7 +194,7 @@ class PromotionDialog(QDialog):
     def update_kind(self):
         bundle = self.kind.currentData() == "bundle"
         self.bundle_qty.setEnabled(bundle)
-        self.value_label.setText("Bundle price ($)" if bundle else "Discount (%)")
+        self.value_label.setText(f"Bundle price ({currency_symbol()})" if bundle else "Discount (%)")
 
     def offer(self):
         return {

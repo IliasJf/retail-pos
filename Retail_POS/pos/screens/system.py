@@ -21,6 +21,8 @@ from ..receipts import format_receipt, money
 from ..theme import STYLESHEET
 from .. import network
 from ..scale_barcodes import decode_scale_barcode, parse_prefix_rules
+from ..checkout_input import parse_quick_cash
+from .. import printing
 
 
 class SystemScreens:
@@ -59,6 +61,32 @@ class SystemScreens:
         change_password_button.setObjectName("secondary")
         change_password_button.clicked.connect(self.change_own_password)
         form.addRow(change_password_button)
+        # Receipt printer and cash drawer are saved on this computer only.
+        self.printer_box = QComboBox(); self.printer_box.addItem("Ask every time (print dialog)", "")
+        for name in printing.available_printers():
+            self.printer_box.addItem(name, name)
+        saved_printer = printing.receipt_printer()
+        if saved_printer and self.printer_box.findData(saved_printer) < 0:
+            self.printer_box.addItem(f"{saved_printer} (not found)", saved_printer)
+        self.printer_box.setCurrentIndex(max(0, self.printer_box.findData(saved_printer)))
+        self.receipt_width_box = QComboBox()
+        for label, width in printing.WIDTHS.items():
+            self.receipt_width_box.addItem(label, width)
+        self.receipt_width_box.setCurrentIndex(max(0, self.receipt_width_box.findData(printing.receipt_width())))
+        self.auto_print_checkbox = QCheckBox("Print the receipt automatically after each sale")
+        self.auto_print_checkbox.setChecked(printing.auto_print())
+        self.drawer_checkbox = QCheckBox("Open the cash drawer on cash sales (drawer connected to the receipt printer)")
+        self.drawer_checkbox.setChecked(printing.drawer_enabled())
+        save_printer = QPushButton("Save printer settings"); save_printer.setObjectName("secondary")
+        save_printer.clicked.connect(self.save_printer_settings)
+        test_drawer = QPushButton("Test cash drawer"); test_drawer.clicked.connect(self.test_cash_drawer)
+        form.addRow(QLabel("This register's printer"))
+        form.addRow("Receipt printer", self.printer_box)
+        form.addRow("Paper width", self.receipt_width_box)
+        form.addRow(self.auto_print_checkbox)
+        form.addRow(self.drawer_checkbox)
+        form.addRow(save_printer)
+        form.addRow(test_drawer)
         self.page_map["settings"] = page
         if not self.is_admin():
             return
@@ -79,6 +107,22 @@ class SystemScreens:
         self.verify_backup_button.setObjectName("secondary")
         self.verify_backup_button.clicked.connect(self.run_verified_backup)
         form.addRow("Store name", self.store_name_input); form.addRow("Low stock threshold", self.threshold_input)
+        # Store identity, tax and currency (shared by every register).
+        self.store_address_input = QLineEdit(); self.store_address_input.setPlaceholderText("Printed under the store name on receipts")
+        self.tax_id_input = QLineEdit(); self.tax_id_input.setPlaceholderText("Example: ICE 001234567000089")
+        self.currency_code_input = QLineEdit(); self.currency_code_input.setMaxLength(3); self.currency_code_input.setPlaceholderText("MAD, USD, EUR…")
+        self.currency_symbol_input = QLineEdit(); self.currency_symbol_input.setMaxLength(5); self.currency_symbol_input.setPlaceholderText("DH, $, €")
+        self.currency_after_checkbox = QCheckBox("Show the symbol after the amount (12.50 DH)")
+        self.default_tax_input = QComboBox(); self.default_tax_input.setEditable(True); self.default_tax_input.addItems(["0", "7", "10", "14", "20"])
+        self.quick_cash_input = QLineEdit(); self.quick_cash_input.setPlaceholderText("Example: 20,50,100,200")
+        form.addRow(QLabel("Receipt, tax and currency"))
+        form.addRow("Store address", self.store_address_input)
+        form.addRow("Tax ID (ICE)", self.tax_id_input)
+        form.addRow("Currency code", self.currency_code_input)
+        form.addRow("Currency symbol", self.currency_symbol_input)
+        form.addRow(self.currency_after_checkbox)
+        form.addRow("Default tax rate for new products (%)", self.default_tax_input)
+        form.addRow("Quick cash buttons", self.quick_cash_input)
         form.addRow("Central server URL (optional)", self.server_url_input)
         connection_help = QLabel("Leave blank for this PC's local database. Set the host URL on cashier PCs and restart.")
         connection_help.setWordWrap(True)
@@ -143,9 +187,41 @@ class SystemScreens:
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
         QMessageBox.information(self, self.t("app"), "Password updated.")
 
+    def save_printer_settings(self):
+        printing.save_preferences(self.printer_box.currentData(), self.receipt_width_box.currentData(),
+                                  self.auto_print_checkbox.isChecked(), self.drawer_checkbox.isChecked())
+        if self.auto_print_checkbox.isChecked() and not self.printer_box.currentData():
+            QMessageBox.information(self, self.t("app"), "Printer settings saved. Choose a printer to print without the dialog.")
+        else:
+            QMessageBox.information(self, self.t("app"), "Printer settings saved for this computer.")
+
+    def test_cash_drawer(self):
+        opened, message = printing.open_cash_drawer(self.printer_box.currentData())
+        if opened:
+            QMessageBox.information(self, self.t("app"), "Drawer command sent.")
+        else:
+            QMessageBox.warning(self, self.t("app"), message)
+
     def save_settings(self):
         if not self.require_admin(): return
         db.set_setting("store_name", self.store_name_input.text().strip() or "Retail POS")
+        try:
+            default_tax = float(self.default_tax_input.currentText().strip().rstrip("%").replace(",", ".") or 0)
+            if not 0 <= default_tax < 100:
+                raise ValueError
+            quick_cash = parse_quick_cash(self.quick_cash_input.text())
+        except ValueError:
+            QMessageBox.warning(self, self.t("app"), "Enter a default tax rate from 0 to 99 and quick cash amounts like 20,50,100."); return
+        db.set_setting("store_address", self.store_address_input.text().strip())
+        db.set_setting("tax_id", self.tax_id_input.text().strip())
+        db.set_setting("currency", (self.currency_code_input.text().strip() or "USD").upper())
+        db.set_setting("currency_symbol", self.currency_symbol_input.text().strip() or "$")
+        db.set_setting("currency_symbol_after", "1" if self.currency_after_checkbox.isChecked() else "0")
+        db.set_setting("default_tax_rate", f"{default_tax:g}")
+        db.set_setting("quick_cash", ",".join(f"{amount:g}" for amount in quick_cash))
+        self.apply_currency()
+        self.build_quick_cash_buttons()
+        self.refresh_cart()
         db.set_setting("low_stock_threshold", self.threshold_input.value())
         db.set_setting("auto_backup_enabled", "1" if self.auto_backup_checkbox.isChecked() else "0")
         try:

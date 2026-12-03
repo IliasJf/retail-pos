@@ -55,6 +55,7 @@ class ProductBody(BaseModel):
     cost_price: float = Field(ge=0)
     price: float = Field(ge=0)
     stock: float = Field(ge=0)
+    tax_rate: Optional[float] = None
     image: Optional[dict] = None
     username: str = ""
 
@@ -328,7 +329,7 @@ def add_product(body: ProductBody, user=Depends(admin_user)):
     image_path = product_image_from_payload(body.image)
     try:
         product_id = db.save_product(None, body.barcode or "", body.name, body.category, body.cost_price,
-                                     body.price, body.stock, image_path, user["username"], body.scale_code, body.base_unit)
+                                     body.price, body.stock, image_path, user["username"], body.scale_code, body.base_unit, body.tax_rate)
     except Exception as exc:
         if image_path:
             (IMAGE_DIR / Path(image_path).name).unlink(missing_ok=True)
@@ -341,7 +342,7 @@ def update_product(product_id: int, body: ProductBody, user=Depends(admin_user))
     image_path = product_image_from_payload(body.image)
     try:
         db.save_product(product_id, body.barcode or "", body.name, body.category, body.cost_price,
-                        body.price, body.stock, image_path, user["username"], body.scale_code, body.base_unit)
+                        body.price, body.stock, image_path, user["username"], body.scale_code, body.base_unit, body.tax_rate)
     except Exception as exc:
         raise HTTPException(400, str(exc))
     return {"id": product_id}

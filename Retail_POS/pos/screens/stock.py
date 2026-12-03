@@ -161,10 +161,16 @@ class StockScreens:
 
     def _product_dialog(self, product=None):
         dialog = ProductDialog(self.t, product, self)
+        if not product:
+            dialog.tax_rate.setCurrentText(db.get_setting("default_tax_rate", "0") or "0")
         if dialog.exec() != QDialog.Accepted: return
         values = dialog.values()
         if not values["name"]:
             QMessageBox.warning(self, self.t("app"), "Product name is required."); return
+        try:
+            tax_rate = float(values["tax_rate"].replace(",", "."))
+        except ValueError:
+            QMessageBox.warning(self, self.t("app"), "Enter the tax rate as a number, for example 20."); return
         try:
             old_image = product["image_path"] if product else None
             source = values.pop("photo_source")
@@ -177,7 +183,7 @@ class StockScreens:
             else:
                 image_path = None
             product_id = product["id"] if product else None
-            db.save_product(product_id, values["barcode"], values["name"], values["category"], values["cost_price"], values["price"], values["stock"], image_path, self.current_user["username"], values["scale_code"], values["base_unit"])
+            db.save_product(product_id, values["barcode"], values["name"], values["category"], values["cost_price"], values["price"], values["stock"], image_path, self.current_user["username"], values["scale_code"], values["base_unit"], tax_rate)
             if old_image and old_image != image_path:
                 remove_product_image(old_image)
         except Exception as exc:

@@ -17,7 +17,7 @@ from ..i18n import TRANSLATIONS
 from ..dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog
 from ..images import save_product_image, absolute_image_path, remove_product_image
 from ..paths import BACKUP_DIR
-from ..receipts import format_receipt, money
+from ..receipts import format_receipt, money, currency_symbol
 from ..theme import STYLESHEET
 from .. import network
 from ..scale_barcodes import decode_scale_barcode, parse_prefix_rules
@@ -188,6 +188,12 @@ class BusinessScreens:
                          f"Refunds {money(tender['refunds'])}  Net {money(net)}")
         if not report["payments"]:
             lines.append("No sales or refunds recorded.")
+        if report.get("taxes"):
+            lines.extend(["", "TAX (TVA) BY RATE"])
+            for tax in report["taxes"]:
+                lines.append(f"{tax['rate']:g}%  Sales tax {money(tax['sales_tax'])}  "
+                             f"Refunded {money(tax['refund_tax'])}  Net {money(tax['net_tax'])}")
+            lines.append(f"Total tax collected  {money(report.get('tax_total', 0))}")
         lines.extend(["", "CASH MOVEMENTS FOR THE DAY",
                       f"Cash in {money(report['cash_in'])}  |  Cash out {money(report['cash_out'])}",
                       "", "REGISTER SHIFTS CLOSED ON THIS DATE"])
@@ -283,7 +289,7 @@ class BusinessScreens:
         choice, ok = QInputDialog.getItem(self, "Supplier payment", "Select supplier", options, 0, False)
         if not ok: return
         supplier = outstanding[options.index(choice)]
-        amount, ok = QInputDialog.getDouble(self, "Supplier payment", "Payment amount ($)", float(supplier["balance"]), 0.01, float(supplier["balance"]), 2)
+        amount, ok = QInputDialog.getDouble(self, "Supplier payment", f"Payment amount ({currency_symbol()})", float(supplier["balance"]), 0.01, float(supplier["balance"]), 2)
         if not ok: return
         note, ok = QInputDialog.getText(self, "Supplier payment", "Reference / note")
         if not ok: return
@@ -325,7 +331,7 @@ class BusinessScreens:
             unit_name = selected_unit["unit_name"] if selected_unit else product.get("base_unit", "piece")
             qty, ok = QInputDialog.getDouble(self, "Receive purchase", f"Quantity ({unit_name}) for {product['name']}", 1, 0.001, 1000000, 3)
             if not ok: return
-            cost, ok = QInputDialog.getDouble(self, "Receive purchase", f"Purchase cost per {unit_name} for {product['name']} ($)", float(product["cost_price"]) * (float(selected_unit["conversion_factor"]) if selected_unit else 1), 0, 10000000, 2)
+            cost, ok = QInputDialog.getDouble(self, "Receive purchase", f"Purchase cost per {unit_name} for {product['name']} ({currency_symbol()})", float(product["cost_price"]) * (float(selected_unit["conversion_factor"]) if selected_unit else 1), 0, 10000000, 2)
             if not ok: return
             batch_number, ok = QInputDialog.getText(self, "Receive purchase", f"Batch / lot number for {product['name']} (optional)")
             if not ok: return
@@ -340,7 +346,7 @@ class BusinessScreens:
                           "unit_name": unit_name, "batch_number": batch_number.strip(), "expiry_date": expiry_date.strip() or None})
             again = QMessageBox.question(self, "Receive purchase", "Add another product line?", QMessageBox.Yes | QMessageBox.No)
             if again != QMessageBox.Yes: break
-        paid, ok = QInputDialog.getDouble(self, "Receive purchase", "Amount paid to supplier now ($)", 0, 0, 1000000000, 2)
+        paid, ok = QInputDialog.getDouble(self, "Receive purchase", f"Amount paid to supplier now ({currency_symbol()})", 0, 0, 1000000000, 2)
         if not ok: return
         try:
             purchase_id, total = db.receive_purchase(supplier["id"], lines, self.current_user["username"], paid_amount=paid)
@@ -442,7 +448,7 @@ class BusinessScreens:
         if not ok: return
         description, ok = QInputDialog.getText(self, "Add expense", "Description")
         if not ok: return
-        amount, ok = QInputDialog.getDouble(self, "Add expense", "Amount ($)", 0, 0.01, 999999999, 2)
+        amount, ok = QInputDialog.getDouble(self, "Add expense", f"Amount ({currency_symbol()})", 0, 0.01, 999999999, 2)
         if not ok: return
         try: db.add_expense(category, description, amount, self.current_user["username"])
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return

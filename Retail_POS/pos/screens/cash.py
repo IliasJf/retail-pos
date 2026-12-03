@@ -17,7 +17,7 @@ from ..i18n import TRANSLATIONS
 from ..dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog
 from ..images import save_product_image, absolute_image_path, remove_product_image
 from ..paths import BACKUP_DIR
-from ..receipts import format_receipt, money
+from ..receipts import format_receipt, money, currency_symbol
 from ..theme import STYLESHEET
 from .. import network
 from ..scale_barcodes import decode_scale_barcode, parse_prefix_rules
@@ -75,7 +75,7 @@ class CashScreen:
     def open_shift(self):
         if db.active_shift(self.current_user["username"]):
             QMessageBox.information(self, "Cash register", "You already have an open shift."); self.refresh_cash(); return
-        amount, ok = QInputDialog.getDouble(self, "Open cash shift", "Opening cash float ($)", 0, 0, 999999999, 2)
+        amount, ok = QInputDialog.getDouble(self, "Open cash shift", f"Opening cash float ({currency_symbol()})", 0, 0, 999999999, 2)
         if not ok: return
         try: shift_id = db.open_cash_shift(self.current_user["username"], amount)
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
@@ -83,7 +83,7 @@ class CashScreen:
         self.refresh_cash(); self.show_page("checkout")
 
     def record_cash_movement(self, movement_type):
-        amount, ok = QInputDialog.getDouble(self, "Cash movement", "Amount ($)", 0, 0.01, 999999999, 2)
+        amount, ok = QInputDialog.getDouble(self, "Cash movement", f"Amount ({currency_symbol()})", 0, 0.01, 999999999, 2)
         if not ok: return
         note, ok = QInputDialog.getText(self, "Cash movement", "Reason / note")
         if not ok: return
@@ -97,7 +97,7 @@ class CashScreen:
             QMessageBox.information(self, "Cash register", "There is no open shift to close."); return
         summary = db.cash_shift_summary(shift["id"])
         expected = float(summary["expected_cash"])
-        counted, ok = QInputDialog.getDouble(self, "Close shift", f"Count the cash in the drawer.\nExpected cash: {money(expected)}\n\nCounted cash ($)", expected, 0, 999999999, 2)
+        counted, ok = QInputDialog.getDouble(self, "Close shift", f"Count the cash in the drawer.\nExpected cash: {money(expected)}\n\nCounted cash ({currency_symbol()})", expected, 0, 999999999, 2)
         if not ok: return
         try: result = db.close_cash_shift(self.current_user["username"], counted)
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return

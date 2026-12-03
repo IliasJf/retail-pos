@@ -9,7 +9,7 @@ import threading
 import time
 from datetime import date, datetime
 from .paths import DB_PATH
-from .pricing import line_total, round_money, sale_total, to_decimal
+from .pricing import line_total, round_money, sale_total, tax_included, tax_summary, to_decimal
 from .promotions import best_offer, validate_offer
 from . import network
 
@@ -309,13 +309,14 @@ def initialize():
         """)
         # Add columns when upgrading an earlier project database.
         migrations = {
-            "products": {"base_unit": "TEXT NOT NULL DEFAULT 'piece'", "cost_price": "REAL NOT NULL DEFAULT 0", "image_path": "TEXT", "active": "INTEGER NOT NULL DEFAULT 1", "updated_at": "TEXT", "scale_code": "TEXT"},
-            "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "REAL NOT NULL DEFAULT 0", "change_due": "REAL NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''"},
-            "sale_items": {"cost_price": "REAL NOT NULL DEFAULT 0", "price_adjustment": "TEXT NOT NULL DEFAULT ''", "receipt_unit": "TEXT NOT NULL DEFAULT ''"},
+            "products": {"tax_rate": "REAL NOT NULL DEFAULT 0", "base_unit": "TEXT NOT NULL DEFAULT 'piece'", "cost_price": "REAL NOT NULL DEFAULT 0", "image_path": "TEXT", "active": "INTEGER NOT NULL DEFAULT 1", "updated_at": "TEXT", "scale_code": "TEXT"},
+            "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "REAL NOT NULL DEFAULT 0", "change_due": "REAL NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''", "tax_total": "REAL NOT NULL DEFAULT 0", "receipt_tax_id": "TEXT NOT NULL DEFAULT ''", "receipt_address": "TEXT NOT NULL DEFAULT ''"},
+            "sale_items": {"cost_price": "REAL NOT NULL DEFAULT 0", "price_adjustment": "TEXT NOT NULL DEFAULT ''", "receipt_unit": "TEXT NOT NULL DEFAULT ''", "tax_rate": "REAL NOT NULL DEFAULT 0", "tax_amount": "REAL NOT NULL DEFAULT 0"},
             "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''"},
             "purchases": {"paid_amount": "REAL NOT NULL DEFAULT 0"},
             "stock_movements": {"username": "TEXT DEFAULT ''"},
             "users": {"must_change_password": "INTEGER NOT NULL DEFAULT 0"},
+            "return_items": {"tax_amount": "REAL NOT NULL DEFAULT 0"},
         }
         for table, fields in migrations.items():
             existing = _columns(conn, table)
@@ -329,7 +330,9 @@ def initialize():
                         SELECT p.id, 'OPENING-' || p.id, NULL, p.stock, p.stock
                         FROM products p WHERE p.stock>0 AND NOT EXISTS
                         (SELECT 1 FROM product_batches b WHERE b.product_id=p.id)""")
-        defaults = {"store_name": "Retail POS", "currency": "USD", "language": "en", "low_stock_threshold": "5", "auto_backup_enabled": "1", "scale_barcode_enabled": "1", "scale_barcode_prefixes": "20=weight,21=price"}
+        defaults = {"store_name": "Retail POS", "currency": "USD", "language": "en", "low_stock_threshold": "5", "auto_backup_enabled": "1", "scale_barcode_enabled": "1", "scale_barcode_prefixes": "20=weight,21=price",
+                    "currency_symbol": "$", "currency_symbol_after": "0", "default_tax_rate": "0", "tax_id": "", "store_address": "",
+                    "quick_cash": "10,20,50,100"}
         for key, value in defaults.items():
             conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, value))
         if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
@@ -597,9 +600,17 @@ def _consume_batches(conn, product_id, qty, allow_expired=False):
             break
 
 
-def save_product(product_id, barcode, name, category, cost_price, price, stock, image_path, username, scale_code=None, base_unit="piece"):
+def _validate_tax_rate(rate):
+    rate = float(rate)
+    if not isfinite(rate) or rate < 0 or rate >= 100:
+        raise ValueError("Tax rate must be between 0 and 99.99 percent.")
+    return round(rate, 2)
+
+
+def save_product(product_id, barcode, name, category, cost_price, price, stock, image_path, username, scale_code=None, base_unit="piece", tax_rate=None):
+    """tax_rate is a percentage included in the selling price; None keeps the current rate (or the store default for new products)."""
     if network.enabled():
-        payload = {"barcode": barcode, "scale_code": scale_code, "base_unit": base_unit, "name": name, "category": category, "cost_price": float(cost_price), "price": float(price), "stock": float(stock), "image": network.image_payload(image_path), "username": username}
+        payload = {"tax_rate": tax_rate, "barcode": barcode, "scale_code": scale_code, "base_unit": base_unit, "name": name, "category": category, "cost_price": float(cost_price), "price": float(price), "stock": float(stock), "image": network.image_payload(image_path), "username": username}
         method = "PUT" if product_id is not None else "POST"
         path = f"/products/{int(product_id)}" if product_id is not None else "/products"
         result = network.request(method, path, json_data=payload)
@@ -614,13 +625,18 @@ def save_product(product_id, barcode, name, category, cost_price, price, stock, 
         raise ValueError("Product name is required.")
     if min(float(cost_price), float(price), float(stock)) < 0:
         raise ValueError("Price and stock values cannot be negative.")
+    if tax_rate is not None:
+        tax_rate = _validate_tax_rate(tax_rate)
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
         if barcode and conn.execute("SELECT 1 FROM product_units WHERE barcode=? LIMIT 1", (barcode,)).fetchone():
             raise ValueError("This barcode is already assigned to a package unit.")
         if product_id is None:
-            cur = conn.execute("""INSERT INTO products(barcode,scale_code,base_unit,name,category,cost_price,price,stock,image_path)
-                                  VALUES(?,?,?,?,?,?,?,?,?)""", (barcode, scale_code, base_unit, name, category.strip(), cost_price, price, stock, image_path))
+            if tax_rate is None:
+                default = conn.execute("SELECT value FROM settings WHERE key='default_tax_rate'").fetchone()
+                tax_rate = _validate_tax_rate(default[0] if default and default[0] else 0)
+            cur = conn.execute("""INSERT INTO products(barcode,scale_code,base_unit,name,category,cost_price,price,stock,image_path,tax_rate)
+                                  VALUES(?,?,?,?,?,?,?,?,?,?)""", (barcode, scale_code, base_unit, name, category.strip(), cost_price, price, stock, image_path, tax_rate))
             new_id = cur.lastrowid
             if stock:
                 _add_batch(conn, new_id, stock, f"OPENING-{new_id}")
@@ -636,8 +652,10 @@ def save_product(product_id, barcode, name, category, cost_price, price, stock, 
             delta = float(stock) - float(old["stock"])
             if delta < -1e-9:
                 _consume_batches(conn, product_id, -delta, allow_expired=True)
-            conn.execute("""UPDATE products SET barcode=?,scale_code=?,base_unit=?,name=?,category=?,cost_price=?,price=?,stock=?,image_path=?,updated_at=CURRENT_TIMESTAMP
-                            WHERE id=?""", (barcode, scale_code, base_unit, name, category.strip(), cost_price, price, stock, image_path, product_id))
+            if tax_rate is None:
+                tax_rate = old["tax_rate"]
+            conn.execute("""UPDATE products SET barcode=?,scale_code=?,base_unit=?,name=?,category=?,cost_price=?,price=?,stock=?,image_path=?,tax_rate=?,updated_at=CURRENT_TIMESTAMP
+                            WHERE id=?""", (barcode, scale_code, base_unit, name, category.strip(), cost_price, price, stock, image_path, tax_rate, product_id))
             if abs(delta) > 1e-9:
                 if delta > 0:
                     _add_batch(conn, product_id, delta, f"ADJUST-{datetime.now().strftime('%Y%m%d%H%M%S')}")
@@ -817,13 +835,17 @@ def _quote_sale(conn, cart, customer_id, coupon, cashier):
             coupon_matches |= bool(coupon and any(offer["coupon"] == coupon for offer in offers))
             total, adjustment = best_offer(qty, price, offers)
         receipt_unit = "kg" if item.get("unit") == "kg" and row["scale_code"] else row["base_unit"]
+        rate = float(row["tax_rate"] or 0)
         normalized.append({"receipt_unit": receipt_unit, "product_id": product_id, "name": row["name"], "barcode": row["barcode"] or "",
                            "qty": qty, "price": price, "cost_price": float(row["cost_price"]),
-                           "line_total": total, "adjustment": adjustment})
+                           "line_total": total, "adjustment": adjustment,
+                           "tax_rate": rate, "tax_amount": tax_included(total, rate)})
     if cart and coupon and not coupon_matches:
         raise ValueError("This coupon does not apply to the selected customer or cart.")
-    quote = {"lines": normalized, "total": sale_total(item["line_total"] for item in normalized)}
+    quote = {"lines": normalized, "total": sale_total(item["line_total"] for item in normalized),
+             "tax_total": sale_total(item["tax_amount"] for item in normalized), "taxes": tax_summary(normalized)}
     return quote, approvals
+
 
 
 def quote_sale(cart, cashier, customer_id=None, coupon=""):
@@ -952,9 +974,11 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
         change_due = max(0.0, round_money(to_decimal(amount_tendered) - to_decimal(total))) if payment_method == "Cash" else 0.0
         if payment_method == "Cash" and amount_tendered + 1e-9 < total:
             raise ValueError("Cash received is less than the sale total.")
-        store = conn.execute("SELECT value FROM settings WHERE key='store_name'").fetchone()
-        cur = conn.execute("INSERT INTO sales(total,payment_method,currency,cashier,amount_tendered,change_due,customer_id,shift_id,created_at,receipt_store) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                           (total, payment_method, "USD", cashier, amount_tendered, change_due, customer_id, shift_id, timestamp, store[0] if store else "Retail POS"))
+        settings = dict(conn.execute("SELECT key,value FROM settings WHERE key IN ('store_name','currency','tax_id','store_address')").fetchall())
+        cur = conn.execute("""INSERT INTO sales(total,payment_method,currency,cashier,amount_tendered,change_due,customer_id,shift_id,created_at,
+                                  receipt_store,tax_total,receipt_tax_id,receipt_address) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                           (total, payment_method, settings.get("currency") or "USD", cashier, amount_tendered, change_due, customer_id, shift_id, timestamp,
+                            settings.get("store_name") or "Retail POS", quote["tax_total"], settings.get("tax_id", ""), settings.get("store_address", "")))
         sale_id = cur.lastrowid
         if held_sale_id is not None:
             conn.execute("UPDATE held_sales SET sale_id=? WHERE id=?", (sale_id,held_sale_id))
@@ -964,8 +988,8 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
             updated = conn.execute("UPDATE products SET stock=stock-? WHERE id=? AND stock>=? AND active=1", (qty, pid, qty))
             if updated.rowcount != 1:
                 raise ValueError(f"Insufficient stock for {item['name']}.")
-            conn.execute("INSERT INTO sale_items(sale_id,product_id,product_name,barcode,quantity,unit_price,line_total,cost_price,price_adjustment,receipt_unit) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                         (sale_id, pid, item["name"], item["barcode"], qty, item["price"], item["line_total"], item["cost_price"], item["adjustment"], item["receipt_unit"]))
+            conn.execute("INSERT INTO sale_items(sale_id,product_id,product_name,barcode,quantity,unit_price,line_total,cost_price,price_adjustment,receipt_unit,tax_rate,tax_amount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                         (sale_id, pid, item["name"], item["barcode"], qty, item["price"], item["line_total"], item["cost_price"], item["adjustment"], item["receipt_unit"], item["tax_rate"], item["tax_amount"]))
             conn.execute("INSERT INTO stock_movements(product_id,product_name,movement_type,quantity,note,username) VALUES(?,?,?,?,?,?)",
                          (pid, item["name"], "SALE", -qty, f"Sale #{sale_id}", cashier))
         for approval_id, (approval, product_name, qty, price, override) in approvals.items():
@@ -1404,7 +1428,23 @@ def _z_report(conn, business_date, today):
         WHERE action IN ('PRICE_OVERRIDE_APPROVED', 'REFUND_APPROVED')
             AND date(created_at,'localtime')=? ORDER BY id
     """, (business_date,)).fetchall()
+    tax_rows = conn.execute("""
+        SELECT rate, ROUND(SUM(sales_gross),2) AS sales_gross, ROUND(SUM(sales_tax),2) AS sales_tax,
+            ROUND(SUM(refund_gross),2) AS refund_gross, ROUND(SUM(refund_tax),2) AS refund_tax
+        FROM (
+            SELECT si.tax_rate AS rate, si.line_total AS sales_gross, si.tax_amount AS sales_tax, 0 AS refund_gross, 0 AS refund_tax
+            FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE date(s.created_at,'localtime')=?
+            UNION ALL
+            SELECT si.tax_rate, 0, 0, ri.quantity*ri.refund_price, ri.tax_amount
+            FROM return_items ri JOIN returns r ON r.id=ri.return_id JOIN sale_items si ON si.id=ri.sale_item_id
+            WHERE date(r.created_at,'localtime')=?
+        ) WHERE rate>0 GROUP BY rate ORDER BY rate
+    """, (business_date, business_date)).fetchall()
+    taxes = [{"rate": float(row["rate"]), "sales_gross": row["sales_gross"], "sales_tax": row["sales_tax"],
+              "refund_gross": row["refund_gross"], "refund_tax": row["refund_tax"],
+              "net_tax": round_money(to_decimal(row["sales_tax"]) - to_decimal(row["refund_tax"]))} for row in tax_rows]
     return {
+        "taxes": taxes, "tax_total": sale_total(row["net_tax"] for row in taxes),
         "id": None, "business_date": business_date, "store": store[0] if store else "Retail POS",
         "closed_at": None, "closed_by": None, "payments": [dict(row) for row in tender_rows],
         "sale_count": sum(row["sale_count"] for row in tender_rows),
@@ -1586,7 +1626,7 @@ def sale_detail(sale_id, *, cashier_scope=None):
         return result.get("sale"), result.get("items", [])
     with connect() as conn:
         sale = conn.execute(
-            "SELECT * FROM sales WHERE id=? AND (? IS NULL OR cashier=?)",
+            "SELECT *, datetime(created_at,'localtime') AS local_time FROM sales WHERE id=? AND (? IS NULL OR cashier=?)",
             (sale_id, cashier_scope, cashier_scope),
         ).fetchone()
         if not sale:
@@ -1680,8 +1720,9 @@ def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_meth
         cur = conn.execute("INSERT INTO returns(sale_id,cashier,shift_id,refund_total,refund_method,reason,created_at,approved_by) VALUES(?,?,?,?,?,?,?,?)",
                            (item["original_sale_id"], cashier, return_shift_id, refund, refund_method, reason, timestamp, approver))
         return_id = cur.lastrowid
-        conn.execute("INSERT INTO return_items(return_id,sale_item_id,product_id,product_name,quantity,refund_price,cost_at_sale,restocked) VALUES(?,?,?,?,?,?,?,?)",
-                     (return_id, sale_item_id, item["product_id"], item["product_name"], quantity, refund / quantity, item["cost_price"], 1 if restock else 0))
+        conn.execute("INSERT INTO return_items(return_id,sale_item_id,product_id,product_name,quantity,refund_price,cost_at_sale,restocked,tax_amount) VALUES(?,?,?,?,?,?,?,?,?)",
+                     (return_id, sale_item_id, item["product_id"], item["product_name"], quantity, refund / quantity, item["cost_price"], 1 if restock else 0,
+                      tax_included(refund, item["tax_rate"] or 0)))
         if restock and item["product_id"] is not None:
             conn.execute("UPDATE products SET stock=stock+?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (quantity, item["product_id"]))
             _add_batch(conn, item["product_id"], quantity, f"RETURN-{return_id}")

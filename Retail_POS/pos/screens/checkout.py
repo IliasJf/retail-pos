@@ -5,22 +5,25 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt, QDate, QTimer, QUrl
-from PySide6.QtGui import QPixmap, QIcon, QTextDocument
+from PySide6.QtGui import QPixmap, QIcon, QTextDocument, QKeySequence, QShortcut
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
     QFrame, QComboBox, QStackedWidget, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView,
     QMessageBox, QDoubleSpinBox, QSpinBox, QFileDialog, QInputDialog, QFormLayout, QDialog,
-    QAbstractItemView, QDateEdit, QCheckBox, QGridLayout, QGroupBox, QPlainTextEdit, QScrollArea, QSizePolicy, QToolButton)
+    QAbstractItemView, QDateEdit, QCheckBox, QGridLayout, QGroupBox, QPlainTextEdit, QScrollArea, QSizePolicy, QToolButton,
+    QApplication)
 from .. import database as db
 from ..auth import ChangePasswordDialog
 from ..i18n import TRANSLATIONS
 from ..dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog
 from ..images import save_product_image, absolute_image_path, remove_product_image
 from ..paths import BACKUP_DIR
-from ..receipts import format_receipt, money
+from ..receipts import format_receipt, money, currency_symbol
 from ..theme import STYLESHEET
 from .. import network
 from ..scale_barcodes import decode_scale_barcode, parse_prefix_rules
+from ..checkout_input import parse_quick_cash, parse_scan_entry
+from .. import printing
 
 
 class CheckoutScreen:
@@ -42,9 +45,22 @@ class CheckoutScreen:
         self.scan_button = QPushButton()
         self.scan_button.setObjectName("primary")
         self.scan_button.clicked.connect(self.scan_barcode)
+        self.search_button = QPushButton("Find product (F3)")
+        self.search_button.clicked.connect(self.open_product_search)
         scan_row.addWidget(self.scan_input, 1)
         scan_row.addWidget(self.scan_button)
+        scan_row.addWidget(self.search_button)
         layout.addLayout(scan_row)
+        # Scan problems are shown here instead of a pop-up, so the next scan is never blocked.
+        self.scan_error = QLabel()
+        self.scan_error.setObjectName("checkoutError")
+        self.scan_error.setWordWrap(True)
+        self.scan_error.setVisible(False)
+        layout.addWidget(self.scan_error)
+        self.shortcut_help = QLabel("F1 scan · F2 quantity · F3 find · F4 exact cash · Del remove line · F8 hold · F9 resume · F12 pay · 12*barcode adds 12")
+        self.shortcut_help.setObjectName("fieldLabel")
+        self.shortcut_help.setWordWrap(True)
+        layout.addWidget(self.shortcut_help)
         tools = QHBoxLayout()
         self.hold_sale_button = QPushButton()
         self.hold_sale_button.clicked.connect(self.hold_sale)
@@ -87,9 +103,12 @@ class CheckoutScreen:
         self.total_caption = QLabel()
         self.total_caption.setObjectName("fieldLabel")
         summary.addWidget(self.total_caption)
-        self.total_label = QLabel("$0.00")
+        self.total_label = QLabel(money(0))
         self.total_label.setObjectName("checkoutTotal")
         summary.addWidget(self.total_label)
+        self.tax_total_label = QLabel()
+        self.tax_total_label.setObjectName("fieldLabel")
+        summary.addWidget(self.tax_total_label)
         summary.addSpacing(6)
         self.customer_label = QLabel()
         self.customer_label.setObjectName("fieldLabel")
@@ -127,10 +146,14 @@ class CheckoutScreen:
         self.cash_received = QDoubleSpinBox()
         self.cash_received.setRange(0, 999999999)
         self.cash_received.setDecimals(2)
-        self.cash_received.setPrefix("$ ")
+        self.cash_received.setPrefix(currency_symbol() + " ")
         self.cash_received.valueChanged.connect(self.update_change)
         summary.addWidget(self.cash_received_label)
         summary.addWidget(self.cash_received)
+        self.quick_cash_row = QGridLayout()
+        self.quick_cash_row.setSpacing(6)
+        summary.addLayout(self.quick_cash_row)
+        self.build_quick_cash_buttons()
         self.change_label = QLabel()
         self.change_label.setObjectName("changeAmount")
         summary.addWidget(self.change_label)
@@ -141,6 +164,140 @@ class CheckoutScreen:
         summary.addWidget(self.complete_button)
         columns.addWidget(payment)
         self.page_map["checkout"] = page
+        self._install_checkout_shortcuts(page)
+
+    def _install_checkout_shortcuts(self, page):
+        """Keyboard-only checkout. Shortcuts work only while the Cash Register page is visible."""
+        def focus_scan():
+            self.scan_input.setFocus(); self.scan_input.selectAll()
+        bindings = [("F1", focus_scan), ("F2", self.edit_selected_quantity), ("F3", self.open_product_search),
+                    ("F4", self.set_exact_cash), ("F8", self.hold_sale), ("F9", self.resume_sale),
+                    ("F12", self.complete_sale), ("Delete", self.remove_selected_line),
+                    ("Escape", self.clear_scan_input)]
+        self.checkout_shortcuts = []
+        for key, handler in bindings:
+            shortcut = QShortcut(QKeySequence(key), page)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(handler)
+            self.checkout_shortcuts.append(shortcut)
+
+    def build_quick_cash_buttons(self):
+        while self.quick_cash_row.count():
+            widget = self.quick_cash_row.takeAt(0).widget()
+            if widget is not None:
+                widget.deleteLater()
+        try:
+            amounts = parse_quick_cash(db.get_setting("quick_cash", "10,20,50,100"))
+        except Exception:
+            amounts = []
+        exact = QPushButton("Exact (F4)")
+        exact.clicked.connect(self.set_exact_cash)
+        buttons = [exact]
+        for amount in amounts:
+            button = QPushButton(money(amount))
+            button.clicked.connect(lambda checked=False, value=amount: self.set_cash_received(value))
+            buttons.append(button)
+        for index, button in enumerate(buttons):
+            button.setFocusPolicy(Qt.NoFocus)
+            self.quick_cash_row.addWidget(button, index // 3, index % 3)
+
+    def set_cash_received(self, amount):
+        self.payment_combo.setCurrentIndex(max(0, self.payment_combo.findData("Cash")))
+        self.cash_received.setValue(float(amount))
+        self.scan_input.setFocus()
+
+    def set_exact_cash(self):
+        if self.checkout_quote:
+            self.set_cash_received(self.checkout_quote["total"])
+
+    def clear_scan_input(self):
+        self.scan_input.clear()
+        self.show_scan_error("")
+        self.scan_input.setFocus()
+
+    def show_scan_error(self, message):
+        self.scan_error.setText(message)
+        self.scan_error.setVisible(bool(message))
+        if message:
+            QApplication.beep()
+
+    def _selected_cart_index(self):
+        row = self.cart_table.currentRow()
+        if 0 <= row < len(self.cart):
+            return row
+        return len(self.cart) - 1 if self.cart else None
+
+    def remove_selected_line(self):
+        index = self._selected_cart_index()
+        if index is not None:
+            self.remove_cart_item(index)
+        self.scan_input.setFocus()
+
+    def edit_selected_quantity(self):
+        index = self._selected_cart_index()
+        if index is None:
+            return
+        item = self.cart[index]
+        weighed = item.get("unit") == "kg" or item.get("base_unit") == "kg"
+        quantity, ok = QInputDialog.getDouble(self, self.t("quantity"), item["name"], float(item["qty"]),
+                                              0.001 if weighed else 1, float(item["stock"]), 3 if weighed else 0)
+        if ok and quantity > 0 and quantity != item["qty"]:
+            item["qty"] = quantity
+            if item.get("override_approval"):
+                self.clear_price_override(item)
+            self.refresh_cart()
+        self.scan_input.setFocus()
+
+    def open_product_search(self, initial_text=""):
+        """Find products by name or code, for items without a readable barcode."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Find product")
+        dialog.resize(640, 460)
+        layout = QVBoxLayout(dialog)
+        query = QLineEdit(initial_text if isinstance(initial_text, str) else "")
+        query.setPlaceholderText("Type part of the product name or barcode")
+        table = self._new_table(["Product", "Barcode", "Price", "Stock"])
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        hint = QLabel("↑/↓ to choose, Enter to add, Esc to close")
+        hint.setObjectName("fieldLabel")
+        layout.addWidget(query); layout.addWidget(table, 1); layout.addWidget(hint)
+        results = []
+
+        def search():
+            results.clear()
+            text = query.text().strip()
+            if len(text) >= 2:
+                try:
+                    results.extend(db.search_products(text, True)[:50])
+                except Exception as exc:
+                    hint.setText(str(exc))
+            table.setRowCount(len(results))
+            for row, product in enumerate(results):
+                for column, value in enumerate((product["name"], product["barcode"] or "", money(product["price"]), f"{float(product['stock']):g}")):
+                    table.setItem(row, column, QTableWidgetItem(str(value)))
+            if results:
+                table.selectRow(0)
+
+        def choose():
+            row = table.currentRow()
+            if 0 <= row < len(results):
+                if self._add_to_cart(results[row], 1.0):
+                    dialog.accept()
+
+        def move(step):
+            if results:
+                table.selectRow(max(0, min(len(results) - 1, table.currentRow() + step)))
+
+        query.textChanged.connect(search)
+        query.returnPressed.connect(choose)
+        table.itemDoubleClicked.connect(lambda *_: choose())
+        for key, step in (("Down", 1), ("Up", -1)):
+            shortcut = QShortcut(QKeySequence(key), query)
+            shortcut.setContext(Qt.WidgetShortcut)
+            shortcut.activated.connect(lambda step=step: move(step))
+        search()
+        dialog.exec()
+        self.scan_input.setFocus()
 
     def apply_coupon(self):
         self.applied_coupon = self.coupon_input.text().strip()
@@ -196,10 +353,17 @@ class CheckoutScreen:
 
 
     def scan_barcode(self):
-        code = self.scan_input.text().strip()
+        try:
+            requested_qty, code = parse_scan_entry(self.scan_input.text())
+        except ValueError as exc:
+            self.scan_input.clear(); self.show_scan_error(str(exc)); self.scan_input.setFocus(); return
         if not code:
             return
-        product = db.find_product_by_barcode(code)
+        self.scan_input.clear()
+        try:
+            product = db.find_product_by_barcode(code)
+        except Exception as exc:
+            self.show_scan_error(str(exc)); self.scan_input.setFocus(); return
         quantity = float(product.get("scan_factor", 1.0)) if product else 1.0
         package_unit = str(product.get("scan_unit_name", "") or "") if product and quantity != 1.0 else ""
         display_barcode = code
@@ -208,10 +372,7 @@ class CheckoutScreen:
             try:
                 decoded = decode_scale_barcode(code, db.get_setting("scale_barcode_prefixes", "20=weight,21=price"))
             except ValueError as exc:
-                self.scan_input.clear()
-                QMessageBox.warning(self, self.t("app"), str(exc))
-                self.scan_input.setFocus()
-                return
+                self.show_scan_error(str(exc)); self.scan_input.setFocus(); return
             if decoded:
                 product = db.find_product_by_scale_code(decoded["plu"])
                 if product:
@@ -221,19 +382,35 @@ class CheckoutScreen:
                     else:
                         unit_price = float(product["price"])
                         if unit_price <= 0:
-                            QMessageBox.warning(self, self.t("app"), "This scale-priced product needs a selling price per kg greater than zero.")
-                            self.scan_input.clear(); self.scan_input.setFocus(); return
+                            self.show_scan_error("This scale-priced product needs a selling price per kg greater than zero.")
+                            self.scan_input.setFocus(); return
                         quantity = float(decoded["amount"]) / unit_price
                     display_barcode = f"{code} · scale"
-        self.scan_input.clear()
         if not product:
-            QMessageBox.warning(self, self.t("app"), self.t("product_not_found")); self.scan_input.setFocus(); return
+            if not code.isdigit():
+                # Typed a name instead of a barcode: open the search with that text.
+                self.show_scan_error("")
+                self.open_product_search(code)
+                return
+            self.show_scan_error(f"{self.t('product_not_found')} ({code})"); self.scan_input.setFocus(); return
+        if requested_qty is not None:
+            if measured_unit:
+                self.show_scan_error("Weighed labels already contain the quantity; scan them without a * prefix.")
+                self.scan_input.setFocus(); return
+            quantity *= requested_qty
+        self._add_to_cart(product, quantity, measured_unit=measured_unit, package_unit=package_unit,
+                          display_barcode=display_barcode)
+        self.scan_input.setFocus()
+
+    def _add_to_cart(self, product, quantity, *, measured_unit="", package_unit="", display_barcode=None):
+        """Add or increase a cart line. Returns False (with an inline message) when stock is insufficient."""
         if float(product["stock"]) <= 0:
-            QMessageBox.warning(self, self.t("app"), self.t("no_stock")); self.scan_input.setFocus(); return
+            self.show_scan_error(f"{self.t('no_stock')} ({product['name']})"); return False
         existing = next((item for item in self.cart if item["product_id"] == product["id"] and item.get("unit", "") == measured_unit), None)
         new_total_qty = (existing["qty"] if existing else 0.0) + quantity
         if new_total_qty > float(product["stock"]) + 1e-9:
-            QMessageBox.warning(self, self.t("app"), self.t("no_stock")); self.scan_input.setFocus(); return
+            self.show_scan_error(f"{self.t('no_stock')} ({product['name']}: {float(product['stock']):g} left)"); return False
+        self.show_scan_error("")
         if existing:
             if existing.get("override_approval"):
                 self.clear_price_override(existing)
@@ -241,12 +418,16 @@ class CheckoutScreen:
             if measured_unit:
                 existing["unit"] = measured_unit
                 existing["barcode"] = display_barcode
+            index = self.cart.index(existing)
         else:
-            self.cart.append({"product_id": product["id"], "barcode": display_barcode, "name": product["name"],
+            self.cart.append({"product_id": product["id"], "barcode": display_barcode or product["barcode"] or "", "name": product["name"],
                               "qty": quantity, "price": product["price"], "stock": product["stock"],
-                              "unit": measured_unit, "base_unit": product.get("base_unit", "piece"),
+                              "unit": measured_unit, "base_unit": product.get("base_unit", "piece") if isinstance(product, dict) else product["base_unit"],
                               "package_unit": package_unit, "image_path": product["image_path"]})
-        self.refresh_cart(); self.scan_input.setFocus()
+            index = len(self.cart) - 1
+        self.refresh_cart()
+        self.cart_table.selectRow(index)
+        return True
 
     def refresh_cart(self):
         if not hasattr(self, "cart_table"): return
@@ -304,7 +485,10 @@ class CheckoutScreen:
                 row.addWidget(remove)
                 self.cart_table.setCellWidget(i, 6, controls)
         total = self.checkout_quote["total"] if self.checkout_quote else 0
-        self.total_label.setText("—" if self.cart and not self.checkout_quote else money(total)); self.update_change()
+        self.total_label.setText("—" if self.cart and not self.checkout_quote else money(total))
+        tax_total = self.checkout_quote.get("tax_total", 0) if self.checkout_quote else 0
+        self.tax_total_label.setText(f"{self.t('incl_tax')} {money(tax_total)}" if tax_total else "")
+        self.update_change()
 
     def change_cart_qty(self, index, delta):
         if index >= len(self.cart): return
@@ -330,7 +514,7 @@ class CheckoutScreen:
             change = max(0, self.cash_received.value() - total) if self.checkout_quote else 0
             self.change_label.setText(f"{self.t('change')}: {money(change)}")
         else:
-            self.cash_received.setEnabled(False); self.change_label.setText(f"{self.t('change')}: $0.00")
+            self.cash_received.setEnabled(False); self.change_label.setText(f"{self.t('change')}: {money(0)}")
 
     def hold_sale(self):
         if not self.cart:
@@ -428,12 +612,30 @@ class CheckoutScreen:
         receipt = self.build_receipt(sale_id, receipt_items, total, method, tendered, change)
         self.clear_checkout()
         self.refresh_all()
-        ReceiptDialog(receipt, self.t, self).exec()
+        notes = []
+        if method == "Cash" and printing.drawer_enabled():
+            opened, message = printing.open_cash_drawer()
+            if not opened:
+                notes.append(message)
+        printed = False
+        if printing.auto_print() and printing.receipt_printer():
+            try:
+                printed = printing.print_text(receipt, self)
+            except Exception as exc:
+                notes.append(str(exc))
+        if printed:
+            change_text = f" · {self.t('change')}: {money(change)}" if method == "Cash" else ""
+            self.offer_status.setText(f"Sale #{sale_id} printed{change_text}")
+        else:
+            ReceiptDialog(receipt, self.t, self).exec()
+        if notes:
+            self.show_scan_error(" ".join(notes))
         self.scan_input.setFocus()
 
     def build_receipt(self, sale_id, items, total, method, tendered, change):
         sale = {
             "id": sale_id, "receipt_store": db.get_setting("store_name", "Retail POS"),
+            "receipt_address": db.get_setting("store_address", ""), "receipt_tax_id": db.get_setting("tax_id", ""),
             "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "cashier": self.current_user["username"], "payment_method": method,
             "total": total, "amount_tendered": tendered, "change_due": change,
@@ -443,8 +645,10 @@ class CheckoutScreen:
             "receipt_unit": item.get("receipt_unit", item.get("unit") or item.get("base_unit", "")),
             "unit_price": item["price"], "line_total": item["line_total"],
             "price_adjustment": item["adjustment"],
+            "tax_rate": item.get("tax_rate", 0), "tax_amount": item.get("tax_amount", 0),
         } for item in items]
-        return format_receipt(sale, receipt_items, self.t("receipt_title"), self.t("thank_you"))
+        return format_receipt(sale, receipt_items, self.t("receipt_title"), self.t("thank_you"),
+                              width=printing.receipt_width())
 
     def open_receipt_lookup(self):
         dialog = QDialog(self)
@@ -577,7 +781,7 @@ class CheckoutScreen:
             if selected_sale is None:
                 return
             text = format_receipt(selected_sale, selected_items, self.t("receipt_title"),
-                                  self.t("thank_you"), duplicate=True)
+                                  self.t("thank_you"), duplicate=True, width=printing.receipt_width())
             receipt = ReceiptDialog(text, self.t, dialog)
             receipt.setWindowTitle(f"Duplicate receipt #{selected_sale['id']}")
             receipt.exec()

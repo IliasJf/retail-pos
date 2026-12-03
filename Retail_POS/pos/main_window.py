@@ -16,7 +16,7 @@ from .i18n import TRANSLATIONS
 from .dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog
 from .images import save_product_image, absolute_image_path, remove_product_image
 from .paths import BACKUP_DIR
-from .receipts import format_receipt, money
+from .receipts import format_receipt, money, currency_symbol, configure_currency
 from .theme import STYLESHEET
 from . import network
 from .scale_barcodes import decode_scale_barcode, parse_prefix_rules
@@ -42,6 +42,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.current_held_revision = 0
         self.current_held_note = ""
         self.hold_request_id = None
+        self.apply_currency()
         self.setMinimumSize(1080, 690)
         self.resize(1320, 820)
         self._build_ui()
@@ -53,8 +54,15 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         QTimer.singleShot(250, self.ensure_cash_shift)
         QTimer.singleShot(1800, self.maybe_auto_backup)
 
+    def apply_currency(self):
+        try:
+            configure_currency(db.get_setting("currency_symbol", "$"), db.get_setting("currency_symbol_after", "0") == "1")
+        except Exception:
+            configure_currency("$", False)
+
     def t(self, key):
-        return TRANSLATIONS[self.language].get(key, TRANSLATIONS["en"].get(key, key))
+        text = TRANSLATIONS[self.language].get(key, TRANSLATIONS["en"].get(key, key))
+        return text.replace("($)", f"({currency_symbol()})")
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -206,13 +214,13 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.payment_combo.setCurrentIndex(self.payment_combo.findData(payment_method))
         self.payment_combo.blockSignals(False)
         self.cash_received_label.setText(self.t("cash_received"))
-        self.complete_button.setText(self.t("complete_sale"))
+        self.complete_button.setText(f"{self.t('complete_sale')}  (F12)")
         self.customer_label.setText(self.t("customer"))
         self.payment_heading.setText(self.t("payment_panel_title"))
         self.payment_label.setText(self.t("method"))
         self.total_caption.setText(self.t("amount_due"))
-        self.hold_sale_button.setText(self.t("hold_sale"))
-        self.resume_sale_button.setText(self.t("resume_sale"))
+        self.hold_sale_button.setText(f"{self.t('hold_sale')} (F8)")
+        self.resume_sale_button.setText(f"{self.t('resume_sale')} (F9)")
         self.open_shift_button.setText(self.t("open_shift")); self.cash_in_button.setText(self.t("cash_in")); self.cash_out_button.setText(self.t("cash_out")); self.close_shift_button.setText(self.t("close_shift"))
         if self.is_admin():
             self.add_customer_button.setText(self.t("add_customer")); self.add_supplier_button.setText(self.t("add_supplier")); self.supplier_purchase_button.setText(self.t("receive_purchase")); self.new_purchase_button.setText(self.t("receive_purchase")); self.supplier_payment_button.setText("Record supplier payment")
@@ -246,6 +254,13 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.auto_backup_checkbox.setChecked(db.get_setting("auto_backup_enabled", "1") == "1")
             self.scale_barcode_checkbox.setChecked(db.get_setting("scale_barcode_enabled", "1") == "1")
             self.scale_prefixes_input.setText(db.get_setting("scale_barcode_prefixes", "20=weight,21=price"))
+            self.store_address_input.setText(db.get_setting("store_address", ""))
+            self.tax_id_input.setText(db.get_setting("tax_id", ""))
+            self.currency_code_input.setText(db.get_setting("currency", "USD"))
+            self.currency_symbol_input.setText(db.get_setting("currency_symbol", "$"))
+            self.currency_after_checkbox.setChecked(db.get_setting("currency_symbol_after", "0") == "1")
+            self.default_tax_input.setCurrentText(db.get_setting("default_tax_rate", "0"))
+            self.quick_cash_input.setText(db.get_setting("quick_cash", "10,20,50,100"))
             self.save_settings_button.setText(self.t("save_settings")); self.backup_button.setText(self.t("backup")); self.restore_button.setText("Restore backup")
             self.refresh_backup_status()
         if self.language == "ar":
