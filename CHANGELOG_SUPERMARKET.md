@@ -1,0 +1,110 @@
+# Retail POS — Supermarket Edition changelog
+
+## Delivered modules
+
+### Modern desktop interface
+- Shared light theme with emerald actions, consistent forms and dialogs, and clearer focus and selection states.
+- Checkout separates the cart from the payment panel, with a prominent amount due and payment action.
+- Product names receive more table space. Narrow checkout layouts hide the barcode column while retaining the scan input.
+- Dashboard reports scroll with readable row heights. Settings and the sign-in and product dialogs follow the shared visual system.
+- Qt workflow checks passed for checkout controls, held carts, backups, navigation and language changes.
+
+### Verified backups after day close
+- Each new Z report triggers a host database backup after the day-close transaction commits.
+- Backups are restored into a separate database, then checked for integrity, references, schema and record counts before publication.
+- Settings shows the last verified backup, file location and latest error, with a Back up and verify now action.
+- Failed backup attempts preserve the closed day and the last good backup. Startup retries interrupted or failed attempts.
+- 37 automated database tests passed, plus Qt Settings and live central-server backup checks.
+
+### Hold and resume sales and modern navigation
+- Cashiers can hold carts with a reference and resume their own saved carts after restarting.
+- Current prices, stock and promotion eligibility are checked on resume. Price approvals must be requested again.
+- Held carts are consumed in the sale transaction, with revision checks to protect against another register completing or changing the same cart.
+- Light sidebar with collapsible Store, Stock, Business and System groups, highlighted current page, keyboard focus states, and readable scrolling.
+- 33 automated database tests passed, along with Qt checkout and local HTTP integration checks.
+
+### Language in Settings
+- Moved the English, French and Arabic selector from the sidebar into Settings.
+- Cashiers have a Settings page for language selection. Administrator Settings includes store management controls.
+- Verified language switching and persistence through the Qt controls.
+
+### Sidebar readability
+- Scrollable navigation with readable row heights and a width based on the translated menu labels.
+- Transparent sidebar label backgrounds and a corrected Cash payment label.
+- Qt window and dialog checks passed, including menu text dimensions in English, French and Arabic at 1270 × 690.
+
+### Supervisor-approved refunds
+- Cashiers can request full or partial line returns from their own receipts. An administrator approves the quoted amount, reason, refund method, and restock choice.
+- Refunds use the original amount paid. Checkout rechecks the quote and remaining quantity in the transaction that records the return.
+- The return, Activity, and Z report retain the approver.
+
+### Supervisor-approved price overrides
+- Cashiers can request a line price override without changing accounts. An administrator reviews the requested price and reason and approves using their credentials.
+- Approvals expire after 10 minutes, cover one cashier and cart line, and are consumed only when the sale commits.
+- Used approvals record the receipt number, cashier, approver, reason, and price change in Activity and the Z report.
+
+### Receipt lookup and duplicate printing
+- Search by receipt number, business date, cashier and payment method.
+- Cashier history is scoped to the signed-in cashier. Administrators can view all receipts and start returns from a selected sale.
+- Duplicate printing uses stored sale values, and the lookup shows returned quantities separately.
+
+### Store-wide Z report
+- Administrator preview and numbered, saved daily close with reprinting.
+- Gross sales, refunds, net sales, payments by tender, cash movements and cashier shift reconciliation.
+- Open shifts block closing, and finalization locks the closed date against further sales, refunds and register activity.
+
+### Promotions
+- Product-specific percentage discounts and fixed-price bundles with inclusive start and end dates.
+- Reusable coupon codes and optional registered-customer eligibility.
+- Checkout quotes revalidated when saving the sale, administrator-only price overrides, receipt adjustments, and prorated refunds.
+- 27 database tests passed. Windows UI, central HTTP runtime, and peripherals remain to be tested.
+
+### Administrator dashboard
+- Today's sales and transaction count.
+- Active products and low-stock SKU count.
+- Today's gross profit estimate and inventory valuation at cost.
+- Expired / upcoming batch alerts and supplier payables.
+- Recent sales, top-selling products and seven-day sales trend.
+
+### Product photos, roles and cashier checkout
+- Product photo upload and optional webcam capture.
+- Barcode, Scale PLU, product name, category, purchase cost, selling price and stock.
+- Admin and cashier roles, with management pages restricted to admins.
+- Cashier barcode checkout, tender selection, receipt preview/printing and stock deduction.
+
+### Purchasing, batches, expiry and FEFO
+- Supplier records, purchases, purchase receipts and supplier payments.
+- Batch/lot number and expiry-date capture on purchase receiving.
+- FEFO sales allocation: earliest-expiring eligible stock is consumed first.
+- Expired stock cannot be sold; admins can write off expired/damaged batch quantities with a reason.
+
+### Variable-weight / price barcode labels
+- EAN-13 validation and configurable local prefix rules for weight- or price-encoded labels.
+- Five-digit Scale PLU lookup and fractional kg stock deduction.
+- Important: field layouts vary by scale and local GS1 rules. The included prefix/field format is an example configuration, not a universal standard. Direct USB/serial scale protocols are hardware-specific and are not included without a model/protocol specification.
+
+### Stocktaking and package-unit conversions
+- Per-product base units, for example piece, bottle, kg or litre.
+- Alternative units such as pack/carton/case with conversion factors and optional unique package barcodes.
+- Package barcodes work at checkout; purchase receiving can enter package quantities and package-level costs while normalizing stock/cost to base units.
+- Draft stocktake sessions, barcode/package scanning, additive counts, exact recounts, variance review, cancellation and admin approval.
+- Approval applies only counted items and is blocked if stock changed after counting. Recount the affected item before applying the variance.
+
+### Other retail-management features
+- Customer profiles and basic loyalty accrual.
+- Sales returns/refunds, cash shifts and cash reconciliation.
+- Expense entry and financial summary (gross sales, refunds, COGS, gross profit and net profit).
+- Barcode label printing, activity log, backup/restore and central API support for multiple workstations.
+- English default, French and Arabic, USD currency.
+
+## Validation performed
+- 24 automated database tests passed, including package-unit and stocktake tests.
+- Python syntax compilation passed for the desktop app, API and tests.
+- Manual central API integration exercise passed for product/package lookup, stocktake creation/count/approval and admin-only permissions.
+- Database migration check passed for upgrading earlier products tables with default base units.
+- PySide6 was not installed in the build environment, so the graphical UI, scanner, webcam, label printer and receipt printer still require testing on the target Windows PCs.
+
+## Deployment cautions
+- The application source package is not a signed Windows installer.
+- The current central API uses HTTP and host-local SQLite for small trusted private-LAN testing. Do not expose it to the internet. Production deployment should use HTTPS/TLS, restrictive firewall rules, strong passwords, off-device backups and a server-grade database where write concurrency requires it.
+- Confirm local tax, invoicing and accounting requirements before commercial use.
