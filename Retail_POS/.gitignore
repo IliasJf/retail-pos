@@ -6,3 +6,6 @@ dist/
 *.spec
 
 *.db
+test_data/
+test_results.txt
+test_done.txt

@@ -19,6 +19,7 @@ from ..dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog,
 from ..images import save_product_image, absolute_image_path, remove_product_image
 from ..paths import BACKUP_DIR
 from ..receipts import format_receipt, money, currency_symbol
+from .. import receipts
 from ..theme import STYLESHEET
 from .. import network
 from ..scale_barcodes import decode_scale_barcode, parse_prefix_rules
@@ -93,9 +94,23 @@ class CheckoutScreen:
 
         payment = QFrame()
         payment.setObjectName("paymentPanel")
-        payment.setFixedWidth(286)
-        summary = QVBoxLayout(payment)
-        summary.setContentsMargins(18, 20, 18, 18)
+        payment.setFixedWidth(300)
+        payment_layout = QVBoxLayout(payment)
+        payment_layout.setContentsMargins(0, 0, 0, 14)
+        payment_layout.setSpacing(8)
+        # The fields scroll on small screens (e.g. 1366x768) instead of being squeezed;
+        # the Complete sale button below always stays visible.
+        payment_scroll = QScrollArea()
+        payment_scroll.setObjectName("paymentScroll")
+        payment_scroll.setWidgetResizable(True)
+        payment_scroll.setFrameShape(QFrame.NoFrame)
+        payment_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        payment_fields = QWidget()
+        payment_fields.setObjectName("paymentFields")
+        payment_scroll.setWidget(payment_fields)
+        payment_layout.addWidget(payment_scroll, 1)
+        summary = QVBoxLayout(payment_fields)
+        summary.setContentsMargins(18, 20, 18, 8)
         summary.setSpacing(9)
         self.payment_heading = QLabel()
         self.payment_heading.setObjectName("panelHeading")
@@ -146,7 +161,7 @@ class CheckoutScreen:
         self.cash_received = QDoubleSpinBox()
         self.cash_received.setRange(0, 999999999)
         self.cash_received.setDecimals(2)
-        self.cash_received.setPrefix(currency_symbol() + " ")
+        self.apply_currency_to_cash_box()
         self.cash_received.valueChanged.connect(self.update_change)
         summary.addWidget(self.cash_received_label)
         summary.addWidget(self.cash_received)
@@ -161,7 +176,10 @@ class CheckoutScreen:
         self.complete_button.setObjectName("primary")
         self.complete_button.setMinimumHeight(44)
         self.complete_button.clicked.connect(self.complete_sale)
-        summary.addWidget(self.complete_button)
+        complete_row = QHBoxLayout()
+        complete_row.setContentsMargins(18, 0, 18, 0)
+        complete_row.addWidget(self.complete_button)
+        payment_layout.addLayout(complete_row)
         columns.addWidget(payment)
         self.page_map["checkout"] = page
         self._install_checkout_shortcuts(page)
@@ -199,7 +217,16 @@ class CheckoutScreen:
             buttons.append(button)
         for index, button in enumerate(buttons):
             button.setFocusPolicy(Qt.NoFocus)
-            self.quick_cash_row.addWidget(button, index // 3, index % 3)
+            button.setMinimumHeight(36)
+            button.setStyleSheet("padding:4px 2px;")
+            self.quick_cash_row.addWidget(button, index // 2, index % 2)
+
+    def apply_currency_to_cash_box(self):
+        """Show the symbol where the store wants it: '$ 12.00' or '12.00 DH'."""
+        if receipts.currency_after():
+            self.cash_received.setPrefix(""); self.cash_received.setSuffix(" " + currency_symbol())
+        else:
+            self.cash_received.setSuffix(""); self.cash_received.setPrefix(currency_symbol() + " ")
 
     def set_cash_received(self, amount):
         self.payment_combo.setCurrentIndex(max(0, self.payment_combo.findData("Cash")))

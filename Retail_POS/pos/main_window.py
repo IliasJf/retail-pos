@@ -119,10 +119,10 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             section_layout.setSpacing(6)
             heading = QToolButton()
             heading.setObjectName("navHeading")
-            heading.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+            # The arrow is part of the text (not a Qt arrow icon), so it never overlaps the label in Arabic.
+            heading.setToolButtonStyle(Qt.ToolButtonTextOnly)
             heading.setCheckable(True)
             heading.setChecked(True)
-            heading.setArrowType(Qt.DownArrow)
             heading.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
             section_layout.addWidget(heading)
             items = QWidget()
@@ -131,7 +131,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             items_layout.setSpacing(3)
             section_layout.addWidget(items)
             heading.toggled.connect(items.setVisible)
-            heading.toggled.connect(lambda expanded, h=heading: h.setArrowType(Qt.DownArrow if expanded else Qt.RightArrow))
+            heading.toggled.connect(lambda expanded, k=group_key: self._set_heading_text(k))
             self.nav_groups[group_key] = (heading, items, keys)
             for key in keys:
                 button = QPushButton()
@@ -173,11 +173,23 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         outer.addWidget(self.sidebar); outer.addWidget(wrapper, 1)
         self.setStyleSheet(STYLESHEET)
 
+    def _set_heading_text(self, group_key):
+        heading = self.nav_groups[group_key][0]
+        collapsed_arrow = "◂" if self.language == "ar" else "▸"
+        heading.setText(f"{'▾' if heading.isChecked() else collapsed_arrow}  {self.t(group_key).upper()}")
+
     def _tt(self, widget, english, setter="setText"):
-        """Set a translated text on a page widget and remember it so a language switch updates it."""
+        """Set a translated text on a page widget and remember it so a language switch updates it.
+        For a combo box item, pass setter=("setItemText", index)."""
         self._tracked_texts.append((widget, setter, english))
-        getattr(widget, setter)(self.t(english))
+        self._apply_tracked(widget, setter, english)
         return widget
+
+    def _apply_tracked(self, widget, setter, english):
+        if isinstance(setter, tuple):
+            getattr(widget, setter[0])(setter[1], self.t(english))
+        else:
+            getattr(widget, setter)(self.t(english))
 
     def _new_table(self, headers):
         table = QTableWidget(0, len(headers)); table.setHorizontalHeaderLabels([self.t(h) for h in headers])
@@ -198,7 +210,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
     def _translate_ui(self):
         self.setWindowTitle(self.t("app"))
         for widget, setter, english in self._tracked_texts:
-            getattr(widget, setter)(self.t(english))
+            self._apply_tracked(widget, setter, english)
         for table, headers in self._tracked_tables:
             table.setHorizontalHeaderLabels([self.t(h) for h in headers])
         self.user_label.setText(f"{self.current_user['username']} · {self.t('admin') if self.is_admin() else self.t('cashier_role')}")
@@ -206,8 +218,8 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.language_box.blockSignals(True)
         self.language_box.setCurrentIndex(max(0, self.language_box.findData(self.language)))
         self.language_box.blockSignals(False)
-        for group_key, (heading, _, _) in self.nav_groups.items():
-            heading.setText(self.t(group_key).upper())
+        for group_key in self.nav_groups:
+            self._set_heading_text(group_key)
         for key, button in self.nav_buttons.items():
             button.setText(self.t(key).replace("&", "&&"))
             button.ensurePolished()

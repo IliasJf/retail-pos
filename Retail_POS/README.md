@@ -261,6 +261,12 @@ python -m uvicorn server.api:app --host 0.0.0.0 --port 8000
 
 Health check: `http://127.0.0.1:8000/health` from the host PC.
 
+## Test on a Windows PC
+
+- `run_tests.bat` installs everything into `.venv`, runs the automated tests and a Qt screen check, and writes the results to `test_results.txt`. It uses temporary data, never the store database.
+- `run_qt_check.bat` reruns only the Qt screen check (results in `qt_results.txt`).
+- `run_pos_test.bat` opens the POS with a separate database in `test_data\`, so you can try things without touching real store data.
+
 ## Build a Windows executable
 
 ```bat

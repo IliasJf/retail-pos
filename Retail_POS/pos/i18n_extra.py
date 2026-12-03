@@ -10,6 +10,10 @@ EN = {
 }
 
 FR = {
+    "Too many failed sign-in attempts for this account. Try again in a few minutes.": "Trop de tentatives de connexion échouées pour ce compte. Réessayez dans quelques minutes.",
+    "58 mm (32 characters)": "58 mm (32 caractères)",
+    "80 mm (42 characters)": "80 mm (42 caractères)",
+    "80 mm small font (48 characters)": "80 mm petite police (48 caractères)",
     "Approve price": "Valider le prix",
     "Approve and record refund": "Valider et enregistrer le remboursement",
     '5 digits, e.g. 00123; for products priced per kg': '5 chiffres, ex. 00123 ; pour les produits vendus au kg',
@@ -305,6 +309,10 @@ FR = {
 }
 
 AR = {
+    "Too many failed sign-in attempts for this account. Try again in a few minutes.": "محاولات دخول فاشلة كثيرة لهذا الحساب. حاول مرة أخرى بعد بضع دقائق.",
+    "58 mm (32 characters)": "58 مم (32 حرفاً)",
+    "80 mm (42 characters)": "80 مم (42 حرفاً)",
+    "80 mm small font (48 characters)": "80 مم بخط صغير (48 حرفاً)",
     "Approve price": "الموافقة على السعر",
     "Approve and record refund": "الموافقة وتسجيل الاسترداد",
     '5 digits, e.g. 00123; for products priced per kg': '5 أرقام، مثلاً 00123؛ للمنتجات المباعة بالكيلو',

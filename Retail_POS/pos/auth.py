@@ -3,18 +3,31 @@ from .database import verify_login, default_admin_pending, change_own_password, 
 from .i18n import TRANSLATIONS
 
 
+def _language():
+    try:
+        return get_setting("language", "en")
+    except Exception:
+        return "en"
+
+
 def _t(text):
     """Translate sign-in texts using the saved language (English if it cannot be read yet)."""
-    try:
-        language = get_setting("language", "en")
-    except Exception:
-        language = "en"
-    return TRANSLATIONS.get(language, {}).get(text, text)
+    return TRANSLATIONS.get(_language(), {}).get(text, text)
+
+
+LOCKED_MESSAGE = "Too many failed sign-in attempts for this account. Try again in a few minutes."
+
+
+def _direction(dialog):
+    if _language() == "ar":
+        from PySide6.QtCore import Qt
+        dialog.setLayoutDirection(Qt.RightToLeft)
 
 
 class LoginDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
+        _direction(self)
         self.setWindowTitle(_t("Retail POS — Sign in"))
         self.setMinimumWidth(420)
         self.user = None
@@ -55,7 +68,8 @@ class LoginDialog(QDialog):
         try:
             user = verify_login(self.username.text(), self.password.text())
         except Exception as exc:
-            self.error.setText(str(exc))
+            message = str(exc)
+            self.error.setText(_t(LOCKED_MESSAGE) if message.startswith("Too many failed") else message)
             self.error.setStyleSheet("color:#dc2626")
             self.password.clear()
             return
@@ -74,6 +88,7 @@ class ChangePasswordDialog(QDialog):
 
     def __init__(self, username, *, forced=False, parent=None):
         super().__init__(parent)
+        _direction(self)
         self.username = username
         self.setWindowTitle(_t("Choose a new password") if forced else _t("Change password"))
         self.setMinimumWidth(420)

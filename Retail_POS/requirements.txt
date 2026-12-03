@@ -1,4 +1,4 @@
-PySide6>=6.6,<7
+PySide6-Essentials>=6.6,<7
 Pillow>=10.0
 opencv-python>=4.8
 requests>=2.31

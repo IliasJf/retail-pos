@@ -65,3 +65,7 @@ def format_receipt(sale, items, title, thanks, *, duplicate=False, width=36, tax
         lines.extend([f"Received: {money(sale['amount_tendered'])}", f"Change: {money(sale['change_due'])}"])
     lines.extend(["=" * width, thanks.center(width), ""])
     return "\n".join(lines)
+
+
+def currency_after():
+    return _currency["after"]

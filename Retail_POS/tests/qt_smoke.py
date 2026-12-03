@@ -1,0 +1,232 @@
+"""Drive the real Qt application headlessly and report what works.
+
+Run with:  set QT_QPA_PLATFORM=offscreen  &&  python tests\\qt_smoke.py
+Uses a temporary data folder, never the store's real database. Never prints or opens a drawer.
+"""
+import os
+import sys
+import tempfile
+import traceback
+from pathlib import Path
+
+os.environ["RETAIL_POS_DATA_DIR"] = tempfile.mkdtemp(prefix="retailpos_smoke_")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMessageBox
+
+from pos import database as db
+from pos import receipts
+from pos.theme import STYLESHEET
+
+results = []
+dialogs_seen = []
+slot_errors = []
+
+
+def check(name, condition, detail=""):
+    results.append((name, bool(condition), detail))
+    print(("PASS " if condition else "FAIL ") + name + (f"  [{detail}]" if detail else ""), flush=True)
+
+
+def step(name):
+    def wrap(fn):
+        try:
+            fn()
+        except Exception:
+            check(name, False, traceback.format_exc(limit=4).strip().replace("\n", " | "))
+        return fn
+    return wrap
+
+
+def press(widget, key):
+    """Give the main window focus again (as Windows does after a dialog closes), then press a key."""
+    window.raise_()
+    window.activateWindow()
+    QTest.qWaitForWindowActive(window, 2000)
+    widget.setFocus()
+    app.processEvents()
+    QTest.keyClick(widget, key)
+    app.processEvents()
+
+
+def excepthook(kind, value, tb):
+    slot_errors.append("".join(traceback.format_exception(kind, value, tb, limit=4)))
+    print("SLOT ERROR:", slot_errors[-1], flush=True)
+
+
+sys.excepthook = excepthook
+app = QApplication(sys.argv)
+app.setStyleSheet(STYLESHEET)
+
+# Answer modal dialogs automatically so exec() never blocks.
+search_text = {"value": ""}
+
+
+def answer_dialogs():
+    widget = app.activeModalWidget()
+    if widget is None:
+        return
+    title = widget.windowTitle()
+    if isinstance(widget, QMessageBox):
+        dialogs_seen.append(f"message: {title} :: {widget.text()[:120]}")
+        widget.done(QMessageBox.Yes if widget.standardButtons() & QMessageBox.Yes else QMessageBox.Ok)
+        return
+    if isinstance(widget, QInputDialog):
+        dialogs_seen.append(f"input: {title} :: {widget.labelText()[:80]}")
+        widget.accept()
+        return
+    edits = widget.findChildren(QLineEdit)
+    if search_text["value"] and edits:
+        dialogs_seen.append(f"search dialog: {title}")
+        edits[0].setText(search_text["value"])
+        search_text["value"] = ""
+        QTest.keyClick(edits[0], Qt.Key_Return)
+        return
+    dialogs_seen.append(f"dialog closed: {title}")
+    widget.reject()
+
+
+closer = QTimer()
+closer.timeout.connect(answer_dialogs)
+closer.start(150)
+
+# Seed a small Moroccan grocery.
+db.initialize()
+db.set_setting("currency", "MAD")
+db.set_setting("currency_symbol", "DH")
+db.set_setting("currency_symbol_after", "1")
+db.set_setting("store_address", "12 Rue Atlas, Casablanca")
+db.set_setting("tax_id", "ICE 001234567000089")
+db.set_setting("quick_cash", "20,50,100,200")
+water = db.save_product(None, "6111000000001", "Sidi Ali 1.5L", "Drinks", 3, 6.00, 50, None, "admin", tax_rate=20)
+db.save_product(None, "6111000000002", "Khobz", "Bakery", 0.5, 1.20, 100, None, "admin", tax_rate=0)
+db.save_product(None, "6111000000003", "Atay Sultan 200g", "Grocery", 9, 14.50, 30, None, "admin", tax_rate=20)
+db.open_cash_shift("admin", 200)
+
+from pos.auth import ChangePasswordDialog, LoginDialog
+from pos.main_window import MainWindow
+
+
+@step("sign-in and password dialogs open")
+def _():
+    login = LoginDialog()
+    check("sign-in dialog opens and shows the first-login hint", "admin123" in login.error.text(), login.error.text())
+    ChangePasswordDialog("admin", forced=True)
+    check("change-password dialog opens", True)
+
+
+window = MainWindow({"id": 1, "username": "admin", "role": "admin"})
+window.show()
+window.activateWindow()
+QTest.qWaitForWindowActive(window, 3000)
+app.processEvents()
+check("main window opens for an administrator", window.isVisible())
+
+
+@step("every page opens")
+def _():
+    for key in list(window.page_map):
+        window.show_page(key)
+        app.processEvents()
+    check(f"all {len(window.page_map)} pages open", not slot_errors, "; ".join(slot_errors)[:300])
+
+
+@step("checkout")
+def _():
+    window.show_page("checkout")
+    app.processEvents()
+    window.scan_input.setText("4*6111000000001"); window.scan_barcode()
+    window.scan_input.setText("6111000000002"); window.scan_barcode()
+    check("qty*barcode and normal scan fill the cart", [(i["name"], i["qty"]) for i in window.cart] == [("Sidi Ali 1.5L", 4.0), ("Khobz", 1.0)],
+          str([(i["name"], i["qty"]) for i in window.cart]))
+    check("total and tax shown in DH", window.total_label.text() == "25.20 DH" and "4.00 DH" in window.tax_total_label.text(),
+          f"{window.total_label.text()} / {window.tax_total_label.text()}")
+    window.scan_input.setText("9999999999999"); window.scan_barcode(); app.processEvents()
+    check("unknown barcode shows inline error, no pop-up", window.scan_error.isVisible() and "9999999999999" in window.scan_error.text(),
+          window.scan_error.text())
+    search_text["value"] = "Atay"
+    window.scan_input.setFocus()
+    QTest.keyClick(window.scan_input, Qt.Key_F3)
+    app.processEvents()
+    check("F3 search adds a product by name", any(i["name"] == "Atay Sultan 200g" for i in window.cart),
+          str([i["name"] for i in window.cart]))
+    check("focus returns to the register after the search dialog", app.activeWindow() is window,
+          f"active window: {app.activeWindow()!r}")
+    window.cart_table.selectRow(1)
+    press(window.cart_table, Qt.Key_Delete)
+    check("Delete removes the selected line", [i["name"] for i in window.cart] == ["Sidi Ali 1.5L", "Atay Sultan 200g"],
+          str([i["name"] for i in window.cart]))
+    press(window.scan_input, Qt.Key_F4)
+    check("F4 sets cash received to the exact total", abs(window.cash_received.value() - 38.50) < 0.001, str(window.cash_received.value()))
+    quick = [window.quick_cash_row.itemAt(i).widget().text() for i in range(window.quick_cash_row.count())]
+    check("quick cash buttons built from settings", quick == ["Exact (F4)", "20.00 DH", "50.00 DH", "100.00 DH", "200.00 DH"], str(quick))
+    before = len(db.list_sales())
+    press(window.scan_input, Qt.Key_F12)
+    sales = db.list_sales()
+    check("F12 completes the sale", len(sales) == before + 1, f"{before} -> {len(sales)}")
+    sale, items = db.sale_detail(sales[0]["id"])
+    check("sale stored with tax and currency", sale["total"] == 38.50 and sale["tax_total"] == 6.42 and sale["currency"] == "MAD",
+          f"total {sale['total']} tax {sale['tax_total']} {sale['currency']}")
+    text = receipts.format_receipt(sale, items, "RECU", "Merci", duplicate=True, width=42)
+    check("receipt has ICE, address and TVA breakdown", "ICE 001234567000089" in text and "TVA 20%" in text and "12 Rue Atlas" in text)
+    print(text)
+
+
+@step("hold and resume")
+def _():
+    window.scan_input.setText("6111000000002"); window.scan_barcode()
+    press(window.scan_input, Qt.Key_F8)
+    check("F8 holds the sale", not window.cart and len(db.list_held_sales("admin")) == 1)
+    press(window.scan_input, Qt.Key_F9)
+    check("F9 resumes the sale", [i["name"] for i in window.cart] == ["Khobz"], str([i["name"] for i in window.cart]))
+    press(window.scan_input, Qt.Key_F2)
+    check("F2 opens the quantity dialog", any(d.startswith("input:") and "Khobz" in d for d in dialogs_seen), dialogs_seen[-1:])
+    window.clear_checkout(); window.refresh_cart()
+
+
+@step("language switching")
+def _():
+    for code, expected in (("ar", "بحث عن منتج (F3)"), ("fr", "Rechercher (F3)"), ("en", "Find product (F3)")):
+        window.language_box.setCurrentIndex(window.language_box.findData(code))
+        app.processEvents()
+        check(f"switching to {code} updates the checkout without restart", window.search_button.text() == expected, window.search_button.text())
+    window.language_box.setCurrentIndex(window.language_box.findData("ar")); app.processEvents()
+    check("Arabic switches layout to right-to-left", window.layoutDirection() == Qt.RightToLeft)
+    window.language_box.setCurrentIndex(window.language_box.findData("en")); app.processEvents()
+
+
+@step("settings, printer and reports")
+def _():
+    window.show_page("settings"); app.processEvents()
+    printers = [window.printer_box.itemText(i) for i in range(window.printer_box.count())]
+    check("printer list loads from Windows", len(printers) >= 1, "; ".join(printers))
+    window.save_printer_settings()
+    window.test_cash_drawer()  # no printer selected -> explanatory message only
+    window.save_settings()
+    check("settings save without errors", not slot_errors)
+    window.open_z_report(); window.open_receipt_lookup(); window.add_product(); window.change_own_password()
+    report = db.get_z_report()
+    check("Z report includes tax by rate", report["taxes"] and report["taxes"][0]["rate"] == 20.0, str(report.get("taxes")))
+
+
+@step("cashier window")
+def _():
+    db.create_user("cashier1", "password123", "cashier")
+    cashier = MainWindow({"id": 2, "username": "cashier1", "role": "cashier"})
+    cashier.show(); app.processEvents()
+    check("cashier window opens with limited pages", set(cashier.page_map) >= {"checkout", "cash", "settings"} and "users" not in cashier.page_map,
+          ", ".join(cashier.page_map))
+    cashier.close()
+
+
+window.close()
+app.processEvents()
+check("no errors raised inside Qt event handlers", not slot_errors, " || ".join(slot_errors)[:500])
+print("\nDialogs answered automatically:")
+for entry in dialogs_seen:
+    print("  " + entry)
+failed = [r for r in results if not r[1]]
+print(f"\nRESULT: {len(results) - len(failed)} passed, {len(failed)} failed")
+sys.exit(1 if failed else 0)

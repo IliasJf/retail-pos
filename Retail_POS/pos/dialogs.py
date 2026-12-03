@@ -128,10 +128,12 @@ class ReceiptDialog(QDialog):
     def __init__(self, receipt_text, translate, parent=None):
         super().__init__(parent)
         self.setWindowTitle(translate("sale_completed"))
-        self.resize(420, 560)
+        self.resize(520, 600)
         layout = QVBoxLayout(self)
         self.text = QPlainTextEdit(); self.text.setReadOnly(True); self.text.setPlainText(receipt_text)
-        mono = self.text.font(); mono.setFamily("Consolas"); mono.setStyleHint(mono.StyleHint.Monospace); self.text.setFont(mono)
+        # The app stylesheet sets Segoe UI everywhere; receipts need a fixed-width font and no wrapping.
+        self.text.setStyleSheet("font-family: Consolas, 'Courier New', monospace; font-size: 12px;")
+        self.text.setLineWrapMode(QPlainTextEdit.NoWrap)
         layout.addWidget(self.text, 1)
         row = QHBoxLayout()
         self.print_button = QPushButton(translate("print_receipt")); self.print_button.setObjectName("primary")

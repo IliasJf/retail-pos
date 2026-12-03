@@ -160,6 +160,7 @@ class PaymentMethodTests(FreshDatabase):
         self.assertEqual(db.get_product(pid)["stock"], 10)
 
 
+@unittest.skipUnless(hasattr(__import__("time"), "tzset"), "Changing the time zone of a child process needs POSIX tzset")
 class ReportDayBoundaryTests(unittest.TestCase):
     def test_financial_report_and_dashboard_use_the_same_local_day_as_z_report(self):
         script = textwrap.dedent("""

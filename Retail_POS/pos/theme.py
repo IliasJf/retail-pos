@@ -29,6 +29,7 @@ QLabel#cardTitle { color:#5b7164; font-size:12px; }
 QLabel#cardValue { color:#1d4631; font-size:28px; font-weight:700; }
 QFrame#statCard[emphasis="true"] { background:#e7f2e9; border-color:#d4e6d9; }
 QFrame#paymentPanel { background:#ffffff; border:1px solid #dce6df; border-radius:12px; }
+QScrollArea#paymentScroll, QWidget#paymentFields { background:#ffffff; border:0; border-radius:12px; }
 QLabel#panelHeading { font-size:18px; font-weight:600; color:#193c2c; }
 QLabel#fieldLabel { font-size:12px; color:#5b7164; }
 QLabel#checkoutTotal { font-size:38px; font-weight:700; color:#174b34; }

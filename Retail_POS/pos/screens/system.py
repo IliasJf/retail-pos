@@ -62,7 +62,8 @@ class SystemScreens:
         change_password_button.clicked.connect(self.change_own_password)
         form.addRow(change_password_button)
         # Receipt printer and cash drawer are saved on this computer only.
-        self.printer_box = QComboBox(); self.printer_box.addItem(self.t("Ask every time (print dialog)"), "")
+        self.printer_box = QComboBox(); self.printer_box.addItem("", "")
+        self._tt(self.printer_box, "Ask every time (print dialog)", ("setItemText", 0))
         for name in printing.available_printers():
             self.printer_box.addItem(name, name)
         saved_printer = printing.receipt_printer()
@@ -70,8 +71,9 @@ class SystemScreens:
             self.printer_box.addItem(f"{saved_printer} (not found)", saved_printer)
         self.printer_box.setCurrentIndex(max(0, self.printer_box.findData(saved_printer)))
         self.receipt_width_box = QComboBox()
-        for label, width in printing.WIDTHS.items():
+        for index, (label, width) in enumerate(printing.WIDTHS.items()):
             self.receipt_width_box.addItem(label, width)
+            self._tt(self.receipt_width_box, label, ("setItemText", index))
         self.receipt_width_box.setCurrentIndex(max(0, self.receipt_width_box.findData(printing.receipt_width())))
         self.auto_print_checkbox = self._tt(QCheckBox(), "Print the receipt automatically after each sale")
         self.auto_print_checkbox.setChecked(printing.auto_print())
@@ -221,6 +223,7 @@ class SystemScreens:
         db.set_setting("quick_cash", ",".join(f"{amount:g}" for amount in quick_cash))
         self.apply_currency()
         self.build_quick_cash_buttons()
+        self.apply_currency_to_cash_box()
         self.refresh_cart()
         db.set_setting("low_stock_threshold", self.threshold_input.value())
         db.set_setting("auto_backup_enabled", "1" if self.auto_backup_checkbox.isChecked() else "0")
