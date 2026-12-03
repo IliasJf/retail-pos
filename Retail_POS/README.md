@@ -86,6 +86,37 @@ The first sign-in asks you to choose a new password before the app opens; the de
 - After 5 wrong passwords, an account is locked for 5 minutes. This also applies to administrator approvals entered at a register.
 - In multi-computer mode, sessions end after 8 hours without activity or 24 hours in total. Disabling a user or resetting their password signs them out of every register immediately.
 
+### Tax (TVA) and currency
+
+Selling prices include tax. Give each product a **Tax rate (TVA %)** in the product form: 20, 14, 10, 7 or 0 (or type another rate). New products start with the default rate from **Settings → Default tax rate for new products**; existing products start at 0% until you set them.
+
+- Each sale stores the tax rate and tax amount per line, after any discount. The register shows "incl. tax" under the total.
+- Receipts print the store address, the tax ID (ICE) and a breakdown per rate: amount excluding tax (HT) and tax (TVA).
+- The Z report lists tax by rate, minus tax on refunds.
+- Set **Currency code** (for example MAD), **Currency symbol** (DH) and **Show the symbol after the amount** in Settings. Amounts then show as `12.50 DH`.
+
+### Fast checkout keys
+
+| Key | Action |
+|---|---|
+| F1 | Go to the scan box |
+| F2 | Change the quantity of the selected line |
+| F3 | Find a product by name (also opens when you type a name instead of a barcode) |
+| F4 | Cash received = exact total |
+| Delete | Remove the selected line |
+| F8 / F9 | Hold / resume a sale |
+| F12 | Complete the sale |
+| Esc | Clear the scan box |
+
+Type `12*` before a barcode to add 12 at once. Quick cash buttons (Settings → Quick cash buttons, for example `20,50,100,200`) fill in the cash received. Unknown barcodes and stock problems appear under the scan box with a beep instead of a pop-up, so the next scan is never blocked.
+
+### Receipt printer and cash drawer
+
+In **Settings → This register's printer**, choose the receipt printer, paper width (58 mm or 80 mm), whether to print automatically after each sale, and whether to open the cash drawer on cash sales. These choices are saved on each computer separately.
+
+- With a printer chosen and automatic printing on, receipts print straight away with no dialog.
+- The cash drawer must be connected to the receipt printer (RJ11 cable). Opening it uses the standard ESC/POS command and needs `pywin32`, which `requirements.txt` installs on Windows. Use **Test cash drawer** to check it.
+
 ### Barcode scanner and weighing-scale labels
 Most USB POS scanners behave like a keyboard. Focus the Cash Register barcode box, then scan. Configure the scanner to send an Enter suffix after each scan.
 

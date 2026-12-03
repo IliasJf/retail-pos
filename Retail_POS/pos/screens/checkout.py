@@ -288,8 +288,8 @@ class CheckoutScreen:
             if results:
                 table.selectRow(max(0, min(len(results) - 1, table.currentRow() + step)))
 
-        query.textChanged.connect(search)
-        query.returnPressed.connect(choose)
+        query.textChanged.connect(lambda *_: search())
+        query.returnPressed.connect(lambda: choose())
         table.itemDoubleClicked.connect(lambda *_: choose())
         for key, step in (("Down", 1), ("Up", -1)):
             shortcut = QShortcut(QKeySequence(key), query)

@@ -2,6 +2,15 @@
 
 ## Delivered modules
 
+### Tax, faster checkout, printing and translations (December 2026)
+- TVA: per-product tax rate (prices include tax), tax stored on every sale line, receipt breakdown by rate with store address and ICE, Z report tax by rate net of refunds, default rate for new products.
+- Currency code, symbol and symbol position are settings (e.g. MAD / DH after the amount).
+- Keyboard checkout: F1–F12 shortcuts, `qty*barcode`, product search by name, inline scan errors with a beep, quick cash buttons.
+- Direct printing to a chosen receipt printer (58/80 mm), automatic printing, ESC/POS cash drawer opening on cash sales; saved per computer.
+- Remaining English screen texts translated into French and Arabic; switching language now updates every page without a restart.
+- `main_window.py` split into one module per screen area under `pos/screens/`.
+- 70 automated tests pass.
+
 ### Security and money fixes (December 2026)
 - Central API sessions expire after 8 idle hours or 24 hours, and are revoked when a user is disabled or has their password reset. Every request re-checks that the account is still active.
 - Sign-in and supervisor approvals lock an account for 5 minutes after 5 wrong passwords.
