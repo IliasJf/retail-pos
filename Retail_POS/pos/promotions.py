@@ -1,7 +1,7 @@
 from datetime import date
 from math import isfinite
 
-from .pricing import line_total
+from .pricing import line_total, round_money, to_decimal
 
 
 def validate_offer(offer):
@@ -33,10 +33,11 @@ def best_offer(quantity, price, offers):
     label = ""
     for offer in offers:
         if offer["kind"] == "percent":
-            candidate = line_total(quantity, price * (1 - offer["value"] / 100))
+            discounted = to_decimal(price) * (100 - to_decimal(offer["value"])) / 100
+            candidate = line_total(quantity, discounted)
         else:
-            bundles, remainder = divmod(quantity, offer["bundle_qty"])
-            candidate = round(bundles * offer["value"] + remainder * price, 2)
+            bundles, remainder = divmod(to_decimal(quantity), to_decimal(offer["bundle_qty"]))
+            candidate = round_money(bundles * to_decimal(offer["value"]) + remainder * to_decimal(price))
         if candidate < best:
             best, label = candidate, offer["name"]
     return best, label

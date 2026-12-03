@@ -5,9 +5,11 @@ from math import isfinite
 import hashlib
 import secrets
 import sqlite3
+import threading
+import time
 from datetime import date, datetime
 from .paths import DB_PATH
-from .pricing import line_total, sale_total
+from .pricing import line_total, round_money, sale_total, to_decimal
 from .promotions import best_offer, validate_offer
 from . import network
 
@@ -75,6 +77,7 @@ def initialize():
             password_hash TEXT NOT NULL,
             role TEXT NOT NULL DEFAULT 'cashier' CHECK(role IN ('admin','cashier')),
             active INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS sales (
@@ -312,6 +315,7 @@ def initialize():
             "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''"},
             "purchases": {"paid_amount": "REAL NOT NULL DEFAULT 0"},
             "stock_movements": {"username": "TEXT DEFAULT ''"},
+            "users": {"must_change_password": "INTEGER NOT NULL DEFAULT 0"},
         }
         for table, fields in migrations.items():
             existing = _columns(conn, table)
@@ -329,32 +333,123 @@ def initialize():
         for key, value in defaults.items():
             conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, value))
         if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-            _insert_user(conn, "admin", "admin123", "admin")
+            _insert_user(conn, "admin", DEFAULT_ADMIN_PASSWORD, "admin", must_change=True)
+        # Older databases: force a change if the built-in admin still has the published password.
+        admin = conn.execute("SELECT id,password_hash FROM users WHERE username='admin' AND must_change_password=0").fetchone()
+        if admin and _password_matches(admin["password_hash"], DEFAULT_ADMIN_PASSWORD):
+            conn.execute("UPDATE users SET must_change_password=1 WHERE id=?", (admin["id"],))
 
 
-def _insert_user(conn, username, password, role):
+DEFAULT_ADMIN_PASSWORD = "admin123"
+PAYMENT_METHODS = ("Cash", "Card", "Other")
+MIN_PASSWORD_LENGTH = 8
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 5 * 60
+_lockout_clock = time.monotonic
+_login_failures = {}
+_login_failures_lock = threading.Lock()
+
+
+def _hash_password(password):
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("ascii"), 240000).hex()
-    conn.execute("INSERT INTO users(username,password_hash,role) VALUES(?,?,?)", (username.strip(), f"{salt}${digest}", role))
+    return f"{salt}${digest}"
+
+
+def _password_matches(stored_hash, password):
+    try:
+        salt, expected = stored_hash.split("$", 1)
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("ascii"), 240000).hex()
+        return secrets.compare_digest(actual, expected)
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def _insert_user(conn, username, password, role, must_change=False):
+    conn.execute("INSERT INTO users(username,password_hash,role,must_change_password) VALUES(?,?,?,?)",
+                 (username.strip(), _hash_password(password), role, 1 if must_change else 0))
+
+
+def reset_login_failures():
+    with _login_failures_lock:
+        _login_failures.clear()
+
+
+def _check_login_lock(key):
+    with _login_failures_lock:
+        entry = _login_failures.get(key)
+        if entry and entry["locked_until"] > _lockout_clock():
+            minutes = max(1, round((entry["locked_until"] - _lockout_clock()) / 60))
+            raise ValueError(f"Too many failed sign-in attempts for this account. Try again in {minutes} minute(s).")
+
+
+def _record_login_result(key, success):
+    with _login_failures_lock:
+        if success:
+            _login_failures.pop(key, None)
+            return
+        entry = _login_failures.setdefault(key, {"count": 0, "locked_until": 0.0})
+        entry["count"] += 1
+        if entry["count"] >= LOGIN_MAX_FAILURES:
+            entry["count"] = 0
+            entry["locked_until"] = _lockout_clock() + LOGIN_LOCK_SECONDS
 
 
 def verify_login(username, password):
+    """Return the user dict, None for a wrong password, or raise ValueError while the account is locked."""
     if network.enabled():
         payload = network.request("POST", "/auth/login", json_data={"username": username.strip(), "password": password})
         network.set_token(payload.get("token"))
         return payload.get("user")
+    key = username.strip().casefold()
+    _check_login_lock(key)
     with connect() as conn:
-        row = conn.execute("SELECT id,username,password_hash,role FROM users WHERE username=? AND active=1", (username.strip(),)).fetchone()
+        row = conn.execute("SELECT id,username,password_hash,role,must_change_password FROM users WHERE username=? AND active=1",
+                           (username.strip(),)).fetchone()
+    success = bool(row) and _password_matches(row["password_hash"], password)
+    _record_login_result(key, success)
+    if not success:
+        return None
+    return {"id": row["id"], "username": row["username"], "role": row["role"],
+            "must_change_password": bool(row["must_change_password"])}
+
+
+def session_user(user_id):
+    """Current state of a signed-in user, or None if the account was disabled or removed (server use)."""
+    with connect() as conn:
+        row = conn.execute("SELECT id,username,role,must_change_password FROM users WHERE id=? AND active=1",
+                           (int(user_id),)).fetchone()
     if not row:
         return None
-    try:
-        salt, expected = row["password_hash"].split("$", 1)
-        actual = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("ascii"), 240000).hex()
-        if secrets.compare_digest(actual, expected):
-            return {"id": row["id"], "username": row["username"], "role": row["role"]}
-    except (ValueError, TypeError):
-        return None
-    return None
+    return {"id": row["id"], "username": row["username"], "role": row["role"],
+            "must_change_password": bool(row["must_change_password"])}
+
+
+def default_admin_pending():
+    """True while the built-in admin account still has to replace the published default password."""
+    if network.enabled():
+        return False
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM users WHERE username='admin' AND active=1 AND must_change_password=1").fetchone() is not None
+
+
+def change_own_password(username, old_password, new_password):
+    if network.enabled():
+        network.request("POST", "/auth/change-password",
+                        json_data={"old_password": old_password, "new_password": new_password})
+        return
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Choose a new password of at least {MIN_PASSWORD_LENGTH} characters.")
+    if new_password == old_password:
+        raise ValueError("The new password must be different from the current one.")
+    user = verify_login(username, old_password)
+    if not user:
+        raise ValueError("The current password is incorrect.")
+    with connect() as conn:
+        conn.execute("UPDATE users SET password_hash=?,must_change_password=0 WHERE id=?",
+                     (_hash_password(new_password), user["id"]))
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)",
+                     (user["username"], "PASSWORD_CHANGE", "Changed own password"))
 
 
 def create_user(username, password, role="cashier"):
@@ -389,12 +484,11 @@ def reset_user_password(user_id, password):
     if network.enabled():
         network.request("POST", f"/users/{int(user_id)}/reset-password", json_data={"password": password})
         return
-    if len(password) < 8:
+    if len(password) < MIN_PASSWORD_LENGTH:
         raise ValueError("Password must contain at least 8 characters.")
-    salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("ascii"), 240000).hex()
     with connect() as conn:
-        conn.execute("UPDATE users SET password_hash=? WHERE id=?", (f"{salt}${digest}", user_id))
+        # The administrator knows this temporary password, so the user must replace it at next sign-in.
+        conn.execute("UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?", (_hash_password(password), user_id))
 
 
 def get_setting(key, default=""):
@@ -831,6 +925,8 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
         return int(result["sale_id"]), float(result["total"]), float(result["change_due"])
     if not cart:
         raise ValueError("The cart is empty.")
+    if payment_method not in PAYMENT_METHODS:
+        raise ValueError("Select a valid payment method: Cash, Card or Other.")
     amount_tendered = float(amount_tendered or 0)
     if not isfinite(amount_tendered) or amount_tendered < 0:
         raise ValueError("Enter a finite, nonnegative amount tendered.")
@@ -853,7 +949,7 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
             raise ValueError("Refresh checkout pricing before completing a sale with a price adjustment.")
         if expected_lines is not None and expected_lines != [line["line_total"] for line in normalized]:
             raise ValueError("Checkout pricing changed. Review the updated totals and try again.")
-        change_due = max(0.0, round(amount_tendered-total, 2)) if payment_method == "Cash" else 0.0
+        change_due = max(0.0, round_money(to_decimal(amount_tendered) - to_decimal(total))) if payment_method == "Cash" else 0.0
         if payment_method == "Cash" and amount_tendered + 1e-9 < total:
             raise ValueError("Cash received is less than the sale total.")
         store = conn.execute("SELECT value FROM settings WHERE key='store_name'").fetchone()
@@ -912,8 +1008,8 @@ def dashboard_data(low_stock_threshold=5):
         r = network.request("GET", "/dashboard", params={"low_stock_threshold": int(low_stock_threshold)})
         return r["today_sales"], r["transactions"], r["products"], r["low"], r["recent"]
     with connect() as conn:
-        today_sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at)=date('now','localtime')").fetchone()[0]
-        transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at)=date('now','localtime')").fetchone()[0]
+        today_sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
         products = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
         low = conn.execute("SELECT COUNT(*) FROM products WHERE active=1 AND stock<=?", (low_stock_threshold,)).fetchone()[0]
         recent = conn.execute("SELECT id,created_at,payment_method,total,cashier FROM sales ORDER BY id DESC LIMIT 10").fetchall()
@@ -959,11 +1055,11 @@ def admin_dashboard_data(low_stock_threshold=5):
         return network.request("GET", "/dashboard/admin", params={"low_stock_threshold": int(low_stock_threshold)})
     today = datetime.now().strftime("%Y-%m-%d")
     with connect() as conn:
-        sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at)=date('now','localtime')").fetchone()[0]
-        transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at)=date('now','localtime')").fetchone()[0]
-        refunds = conn.execute("SELECT COALESCE(SUM(refund_total),0) FROM returns WHERE date(created_at)=date('now','localtime')").fetchone()[0]
-        cogs = conn.execute("SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE date(s.created_at)=date('now','localtime')").fetchone()[0]
-        returned_cost = conn.execute("SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ri.restocked=1 AND date(r.created_at)=date('now','localtime')").fetchone()[0]
+        sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        refunds = conn.execute("SELECT COALESCE(SUM(refund_total),0) FROM returns WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        cogs = conn.execute("SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE date(s.created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        returned_cost = conn.execute("SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ri.restocked=1 AND date(r.created_at,'localtime')=date('now','localtime')").fetchone()[0]
         products = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
         low = conn.execute("SELECT COUNT(*) FROM products WHERE active=1 AND stock<=?", (low_stock_threshold,)).fetchone()[0]
         stock_value = conn.execute("SELECT COALESCE(SUM(stock*cost_price),0) FROM products WHERE active=1").fetchone()[0]
@@ -978,11 +1074,11 @@ def admin_dashboard_data(low_stock_threshold=5):
                     ORDER BY date(b.expiry_date) LIMIT 10""").fetchall()
         top = conn.execute("""SELECT product_name,SUM(quantity) AS qty,SUM(line_total) AS revenue
                     FROM sale_items si JOIN sales s ON s.id=si.sale_id
-                    WHERE date(s.created_at)>=date('now','localtime','-30 days')
+                    WHERE date(s.created_at,'localtime')>=date('now','localtime','-30 days')
                     GROUP BY product_name ORDER BY qty DESC LIMIT 8""").fetchall()
-        daily = conn.execute("""SELECT date(created_at) AS day,COALESCE(SUM(total),0) AS total
-                    FROM sales WHERE date(created_at)>=date('now','localtime','-6 days')
-                    GROUP BY date(created_at) ORDER BY day""").fetchall()
+        daily = conn.execute("""SELECT date(created_at,'localtime') AS day,COALESCE(SUM(total),0) AS total
+                    FROM sales WHERE date(created_at,'localtime')>=date('now','localtime','-6 days')
+                    GROUP BY date(created_at,'localtime') ORDER BY day""").fetchall()
     net_sales = float(sales) - float(refunds)
     gross_profit = net_sales - (float(cogs) - float(returned_cost))
     return {"today_sales": float(sales), "transactions": int(transactions), "products": int(products),
@@ -1517,8 +1613,8 @@ def _return_amount(conn, sale_item_id, quantity, cashier_scope=None):
     remaining = float(item["quantity"]) - float(already)
     if quantity > remaining + 1e-9:
         raise ValueError(f"Only {max(0, remaining):g} unit(s) remain eligible for return.")
-    fraction = min(1.0, (already + quantity) / float(item["quantity"]))
-    refund = max(0.0, round(round(item["line_total"] * fraction, 2) - previously_refunded, 2))
+    fraction = min(1, (to_decimal(already) + to_decimal(quantity)) / to_decimal(item["quantity"]))
+    refund = max(0.0, round_money(to_decimal(round_money(to_decimal(item["line_total"]) * fraction)) - to_decimal(previously_refunded)))
     return item, already, refund
 
 
@@ -1559,7 +1655,7 @@ def process_return(sale_item_id, quantity, restock, cashier, reason="", refund_m
 
 def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_method, *, approver="", expected=None):
     quantity = float(quantity)
-    if refund_method not in ("Cash", "Card", "Other"):
+    if refund_method not in PAYMENT_METHODS:
         raise ValueError("Select a valid refund method.")
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -1634,13 +1730,13 @@ def list_expenses(limit=500):
 def financial_summary(start_date=None, end_date=None):
     if network.enabled():
         return network.request("GET", "/reports/financial", params={"start_date": start_date or "", "end_date": end_date or ""})
-    where = "WHERE date(created_at)>=date(?) AND date(created_at)<=date(?)" if start_date and end_date else ""
+    where = "WHERE date(created_at,'localtime')>=date(?) AND date(created_at,'localtime')<=date(?)" if start_date and end_date else ""
     params = (start_date, end_date) if where else ()
     with connect() as conn:
         gross_sales = conn.execute(f"SELECT COALESCE(SUM(total),0) FROM sales {where}", params).fetchone()[0]
         cogs = conn.execute(f"SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id {where.replace('created_at','s.created_at') if where else ''}", params).fetchone()[0]
         refunds = conn.execute(f"SELECT COALESCE(SUM(r.refund_total),0) FROM returns r JOIN sales s ON s.id=r.sale_id {where.replace('created_at','r.created_at') if where else ''}", params).fetchone()[0]
-        returned_cost = conn.execute(f"SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id JOIN sales s ON s.id=r.sale_id WHERE ri.restocked=1" + (" AND date(r.created_at)>=date(?) AND date(r.created_at)<=date(?)" if where else ""), params).fetchone()[0]
+        returned_cost = conn.execute(f"SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id JOIN sales s ON s.id=r.sale_id WHERE ri.restocked=1" + (" AND date(r.created_at,'localtime')>=date(?) AND date(r.created_at,'localtime')<=date(?)" if where else ""), params).fetchone()[0]
         expenses = conn.execute(f"SELECT COALESCE(SUM(amount),0) FROM expenses {where}", params).fetchone()[0]
     net_sales = round(float(gross_sales)-float(refunds), 2)
     net_cogs = round(float(cogs)-float(returned_cost), 2)

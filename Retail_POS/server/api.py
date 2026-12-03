@@ -17,9 +17,10 @@ from pydantic import BaseModel, Field
 from pos import database as db
 from pos.paths import DB_PATH, IMAGE_DIR, BACKUP_DIR
 from pos.images import save_product_image
+from server.sessions import SessionStore
 
 app = FastAPI(title="Retail POS Central Server", version="1.0.0")
-SESSIONS: dict[str, dict] = {}
+SESSIONS = SessionStore()
 
 db.initialize()
 
@@ -34,6 +35,10 @@ class UserBody(BaseModel):
 
 class PasswordBody(BaseModel):
     password: str
+
+class PasswordChangeBody(BaseModel):
+    old_password: str
+    new_password: str
 
 class ActiveBody(BaseModel):
     active: bool
@@ -189,13 +194,30 @@ class ExpenseBody(BaseModel):
     username: str
 
 
-def current_user(authorization: str | None = Header(default=None)):
+def _bearer_token(authorization):
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Sign-in required")
-    token = authorization.split(" ", 1)[1].strip()
-    user = SESSIONS.get(token)
-    if not user:
+    return authorization.split(" ", 1)[1].strip()
+
+
+def signed_in_user(authorization: str | None = Header(default=None)):
+    """Valid session for an account that is still active (password change may still be pending)."""
+    token = _bearer_token(authorization)
+    session = SESSIONS.get(token)
+    if not session:
         raise HTTPException(401, "Session expired; sign in again")
+    # Re-read the account on every request so disabling a user or changing a role applies immediately.
+    user = db.session_user(session["id"])
+    if not user:
+        SESSIONS.revoke(token)
+        raise HTTPException(401, "This account was disabled; sign in again")
+    SESSIONS.update_user(token, user)
+    return user
+
+
+def current_user(user=Depends(signed_in_user)):
+    if user.get("must_change_password"):
+        raise HTTPException(403, "Change your password before continuing.")
     return user
 
 
@@ -236,18 +258,32 @@ def health():
 
 @app.post("/auth/login")
 def login(body: LoginBody):
-    user = db.verify_login(body.username, body.password)
+    try:
+        user = db.verify_login(body.username, body.password)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc))
     if not user:
         raise HTTPException(401, "Invalid username or password")
-    token = secrets.token_urlsafe(36)
-    SESSIONS[token] = user
+    token = SESSIONS.create(user)
     return {"token": token, "user": user}
 
 
 @app.post("/auth/logout")
-def logout(user=Depends(current_user), authorization: str | None = Header(default=None)):
-    token = authorization.split(" ", 1)[1].strip()
-    SESSIONS.pop(token, None)
+def logout(user=Depends(signed_in_user), authorization: str | None = Header(default=None)):
+    SESSIONS.revoke(_bearer_token(authorization))
+    return {"ok": True}
+
+
+@app.post("/auth/change-password")
+def change_password(body: PasswordChangeBody, user=Depends(signed_in_user),
+                    authorization: str | None = Header(default=None)):
+    try:
+        db.change_own_password(user["username"], body.old_password, body.new_password)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    token = _bearer_token(authorization)
+    SESSIONS.revoke_user(user["id"], keep=token)
+    SESSIONS.update_user(token, {**user, "must_change_password": False})
     return {"ok": True}
 
 
@@ -335,11 +371,11 @@ def dashboard(low_stock_threshold: int = 5, user=Depends(current_user)):
         # Cashiers see their own sales totals and recent transactions, not store-wide revenue.
         with db.connect() as conn:
             today = conn.execute(
-                "SELECT COALESCE(SUM(total),0) FROM sales WHERE cashier=? AND date(created_at)=date('now','localtime')",
+                "SELECT COALESCE(SUM(total),0) FROM sales WHERE cashier=? AND date(created_at,'localtime')=date('now','localtime')",
                 (user["username"],),
             ).fetchone()[0]
             transactions = conn.execute(
-                "SELECT COUNT(*) FROM sales WHERE cashier=? AND date(created_at)=date('now','localtime')",
+                "SELECT COUNT(*) FROM sales WHERE cashier=? AND date(created_at,'localtime')=date('now','localtime')",
                 (user["username"],),
             ).fetchone()[0]
             products_count = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
@@ -613,6 +649,8 @@ def update_user(user_id: int, body: ActiveBody, user=Depends(admin_user)):
     if user_id == user["id"] and not body.active:
         raise HTTPException(400, "Cannot disable the account currently in use")
     db.set_user_active(user_id, body.active)
+    if not body.active:
+        SESSIONS.revoke_user(user_id)
     return {"ok": True}
 
 
@@ -620,6 +658,7 @@ def update_user(user_id: int, body: ActiveBody, user=Depends(admin_user)):
 def reset_password(user_id: int, body: PasswordBody, user=Depends(admin_user)):
     try:
         db.reset_user_password(user_id, body.password)
+        SESSIONS.revoke_user(user_id)
         return {"ok": True}
     except Exception as exc:
         raise HTTPException(400, str(exc))

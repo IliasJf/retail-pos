@@ -345,7 +345,8 @@ class DatabaseWorkflowTests(unittest.TestCase):
             product_id = db.save_product(None, barcode, barcode, "Bulk", 0.5, 1.19, 2, None, "admin")
             cart.append({"product_id": product_id, "name": barcode, "qty": 0.5, "price": 1.19})
         displayed_total = db.quote_sale(cart, "cashier1")["total"]
-        self.assertEqual(displayed_total, 1.18)
+        # 0.5 kg x $1.19 = $0.595 per line, rounded half-up to $0.60 (float rounding used to give $0.59).
+        self.assertEqual(displayed_total, 1.20)
         _, charged_total, change = db.create_sale(cart, "Cash", "cashier1", displayed_total)
         self.assertEqual(charged_total, displayed_total)
         self.assertEqual(change, 0)

@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QDialog, QFormLayout, QLineEdit, QPushButton, QLabel, QVBoxLayout
-from .database import verify_login
+from .database import verify_login, default_admin_pending, change_own_password, MIN_PASSWORD_LENGTH
 
 
 class LoginDialog(QDialog):
@@ -16,21 +16,29 @@ class LoginDialog(QDialog):
         layout.addWidget(title)
         form = QFormLayout()
         form.setVerticalSpacing(12)
-        self.username = QLineEdit("admin")
+        self.username = QLineEdit()
+        self.username.setPlaceholderText("Username")
         self.password = QLineEdit()
         self.password.setEchoMode(QLineEdit.Password)
         self.password.setPlaceholderText("Password")
         form.addRow("Username", self.username)
         form.addRow("Password", self.password)
         layout.addLayout(form)
-        self.error = QLabel("First login: admin / admin123 — change it immediately.")
+        self.error = QLabel()
         self.error.setWordWrap(True)
         self.error.setStyleSheet("color:#5b7164")
+        try:
+            # Only show the published default login until it has been replaced.
+            if default_admin_pending():
+                self.error.setText("First login: admin / admin123. You will be asked to choose a new password.")
+        except Exception:
+            pass
         layout.addWidget(self.error)
         button = QPushButton("Sign in")
         button.setObjectName("primary")
         button.clicked.connect(self.try_login)
         layout.addWidget(button)
+        self.username.returnPressed.connect(self.password.setFocus)
         self.password.returnPressed.connect(self.try_login)
 
     def try_login(self):
@@ -39,6 +47,7 @@ class LoginDialog(QDialog):
         except Exception as exc:
             self.error.setText(str(exc))
             self.error.setStyleSheet("color:#dc2626")
+            self.password.clear()
             return
         if user:
             self.user = user
@@ -48,3 +57,53 @@ class LoginDialog(QDialog):
             self.error.setStyleSheet("color:#dc2626")
             self.password.clear()
             self.password.setFocus()
+
+
+class ChangePasswordDialog(QDialog):
+    """Change the signed-in user's own password. With forced=True it explains why it is required."""
+
+    def __init__(self, username, *, forced=False, parent=None):
+        super().__init__(parent)
+        self.username = username
+        self.setWindowTitle("Choose a new password" if forced else "Change password")
+        self.setMinimumWidth(420)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 28, 28, 28)
+        layout.setSpacing(16)
+        intro = QLabel(
+            "This account is using a default or temporary password. Choose a new one to continue."
+            if forced else f"Change the password for {username}."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        form = QFormLayout()
+        form.setVerticalSpacing(12)
+        self.current = QLineEdit()
+        self.new = QLineEdit()
+        self.confirm = QLineEdit()
+        for field in (self.current, self.new, self.confirm):
+            field.setEchoMode(QLineEdit.Password)
+        form.addRow("Current password", self.current)
+        form.addRow(f"New password ({MIN_PASSWORD_LENGTH}+ characters)", self.new)
+        form.addRow("Repeat new password", self.confirm)
+        layout.addLayout(form)
+        self.error = QLabel()
+        self.error.setWordWrap(True)
+        self.error.setStyleSheet("color:#dc2626")
+        layout.addWidget(self.error)
+        button = QPushButton("Save new password")
+        button.setObjectName("primary")
+        button.clicked.connect(self.save)
+        layout.addWidget(button)
+        self.confirm.returnPressed.connect(self.save)
+
+    def save(self):
+        if self.new.text() != self.confirm.text():
+            self.error.setText("The new passwords do not match.")
+            return
+        try:
+            change_own_password(self.username, self.current.text(), self.new.text())
+        except Exception as exc:
+            self.error.setText(str(exc))
+            return
+        self.accept()

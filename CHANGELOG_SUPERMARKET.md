@@ -2,6 +2,15 @@
 
 ## Delivered modules
 
+### Security and money fixes (December 2026)
+- Central API sessions expire after 8 idle hours or 24 hours, and are revoked when a user is disabled or has their password reset. Every request re-checks that the account is still active.
+- Sign-in and supervisor approvals lock an account for 5 minutes after 5 wrong passwords.
+- The default `admin / admin123` account must choose a new password on first sign-in (also applied to existing databases still using it). Users can change their own password in Settings; an admin reset forces a change at next sign-in.
+- Line totals, discounts, change and refunds are calculated in Decimal and rounded half-up to the cent. Example: 0.5 kg at $1.19 is now $0.60 (was $0.59).
+- Dashboards and the financial report now use the same local calendar day as the Z report.
+- Sales only accept Cash, Card or Other as the payment method.
+- 54 automated tests pass (17 new).
+
 ### Modern desktop interface
 - Shared light theme with emerald actions, consistent forms and dialogs, and clearer focus and selection states.
 - Checkout separates the cart from the payment panel, with a prominent amount due and payment action.

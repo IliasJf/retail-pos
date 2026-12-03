@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, Q
     QMessageBox, QDoubleSpinBox, QSpinBox, QFileDialog, QInputDialog, QFormLayout, QDialog,
     QAbstractItemView, QDateEdit, QCheckBox, QGridLayout, QGroupBox, QPlainTextEdit, QScrollArea, QSizePolicy, QToolButton)
 from . import database as db
+from .auth import ChangePasswordDialog
 from .i18n import TRANSLATIONS
 from .dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog
 from .images import save_product_image, absolute_image_path, remove_product_image
@@ -474,6 +475,10 @@ class MainWindow(QMainWindow):
             self.language_box.addItem(label, code)
         self.language_box.currentIndexChanged.connect(self.change_language)
         form.addRow(self.language_label, self.language_box)
+        change_password_button = QPushButton("Change my password")
+        change_password_button.setObjectName("secondary")
+        change_password_button.clicked.connect(self.change_own_password)
+        form.addRow(change_password_button)
         self.page_map["settings"] = page
         if not self.is_admin():
             return
@@ -508,6 +513,10 @@ class MainWindow(QMainWindow):
         form.addRow(scale_help)
         form.addRow(self.save_settings_button); form.addRow(self.backup_button); form.addRow(self.restore_button)
         self.page_map["settings"] = page
+
+    def change_own_password(self):
+        if ChangePasswordDialog(self.current_user["username"], parent=self).exec() == ChangePasswordDialog.Accepted:
+            QMessageBox.information(self, self.t("app"), "Your password was changed.")
 
     def _make_cash(self):
         page = QWidget(); layout = QVBoxLayout(page)
