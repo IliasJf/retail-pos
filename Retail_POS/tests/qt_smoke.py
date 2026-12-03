@@ -10,6 +10,8 @@ import traceback
 from pathlib import Path
 
 os.environ["RETAIL_POS_DATA_DIR"] = tempfile.mkdtemp(prefix="retailpos_smoke_")
+# Arabic and French results must print even on a Windows console that uses cp1252.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PySide6.QtCore import Qt, QTimer
