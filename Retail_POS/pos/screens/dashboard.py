@@ -105,7 +105,8 @@ class DashboardScreen:
             self._fill_table(self.dashboard_top_table, data["top_products"], lambda r: [r["product_name"], f"{r['qty']:g}", money(r["revenue"])])
             self._fill_table(self.dashboard_daily_table, data["daily_sales"], lambda r: [r["day"], money(r["total"])])
         else:
-            today, transactions, products, low, recent = db.dashboard_data(threshold)
+            own = self.current_user["username"] if self.current_user.get("role") == "cashier" else None
+            today, transactions, products, low, recent = db.dashboard_data(threshold, cashier=own)
             values = [money(today), str(transactions), str(products), str(low)]
             for (_, value), val in zip(self.stat_cards, values): value.setText(val)
             self._fill_table(self.recent_table, recent, lambda r: [f"#{r['id']}", r["created_at"], r["payment_method"], money(r["total"]), r["cashier"]])

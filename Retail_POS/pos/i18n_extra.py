@@ -5,6 +5,8 @@ Keys are the English text itself; MainWindow.t() falls back to the English text 
 
 EN = {
     'supervisor_role': 'Supervisor',
+    'my_sales_today': 'My sales today',
+    'my_transactions': 'My transactions today',
     'manager_only': 'This action is available to administrators and supervisors only.',
     "incl_tax": "incl. tax",
     "product": "Product",
@@ -21,6 +23,8 @@ FR = {
     'Value of 1 loyalty point': "Valeur d'un point de fidélité",
     'Customers earn 1 point per whole amount paid; this is what 1 point is worth when they spend it.': "Les clients gagnent 1 point par unité payée ; voici la valeur d'un point quand ils l'utilisent.",
     'supervisor_role': 'Superviseur',
+    'my_sales_today': "Mes ventes du jour",
+    'my_transactions': "Mes transactions du jour",
     'manager_only': 'Action réservée aux administrateurs et aux superviseurs.',
     'Request refund': 'Demander un remboursement',
     "Override selected price": "Modifier le prix de la ligne",
@@ -333,6 +337,8 @@ AR = {
     'Value of 1 loyalty point': 'قيمة نقطة الولاء الواحدة',
     'Customers earn 1 point per whole amount paid; this is what 1 point is worth when they spend it.': 'يكسب الزبون نقطة عن كل وحدة مدفوعة؛ هذه قيمة النقطة عند استعمالها.',
     'supervisor_role': 'مشرف',
+    'my_sales_today': 'مبيعاتي اليوم',
+    'my_transactions': 'عملياتي اليوم',
     'manager_only': 'هذه العملية متاحة للمدير والمشرف فقط.',
     'Request refund': 'طلب استرداد',
     "Override selected price": "تعديل سعر السطر المحدد",

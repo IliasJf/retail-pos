@@ -47,6 +47,22 @@ for cart, method in (([("6111000000001", 6), ("6111000000004", 2)], "Cash"),
     db.create_sale(lines, method, "admin", 200 if method == "Cash" else 0,
                    expected_lines=[line["line_total"] for line in quote["lines"]])
 
+# A cashier and a supervisor with their own shifts and sales, and a loyalty customer.
+db.create_user("sara", "password123", "cashier")
+db.create_user("youssef", "password123", "supervisor")
+db.set_setting("loyalty_point_value", "0.10")
+customer = db.create_customer("Fatima Zahra", "0612345678")
+with db.connect() as conn:
+    conn.execute("UPDATE customers SET points=1250 WHERE id=?", (customer,))
+db.open_cash_shift("sara", 300)
+for cart, method in (([("6111000000002", 10), ("6111000000004", 3)], "Cash"),
+                     ([("6111000000003", 2), ("6111000000006", 1)], "Card"),
+                     ([("6111000000001", 4), ("6111000000008", 1)], "Cash")):
+    lines = [{"product_id": ids[b], "qty": q, "price": next(p[4] for p in products if p[0] == b)} for b, q in cart]
+    quote = db.quote_sale(lines, "sara")
+    db.create_sale(lines, method, "sara", 200 if method == "Cash" else 0,
+                   expected_lines=[line["line_total"] for line in quote["lines"]])
+
 from pos.dialogs import ReceiptDialog
 from pos.main_window import MainWindow
 
@@ -95,7 +111,44 @@ def run():
     shot(window, "checkout-arabic.png")
     window.language_box.setCurrentIndex(window.language_box.findData("en"))
     settle()
+    window.close()
+    cashier_screens()
+    supervisor_screens()
     app.quit()
+
+
+def open_as(user_id, username, role):
+    win = MainWindow({"id": user_id, "username": username, "role": role})
+    win.resize(1366, 768)
+    win.show()
+    settle()
+    return win
+
+
+def cashier_screens():
+    cashier = open_as(2, "sara", "cashier")
+    cashier.show_page("dashboard"); cashier.refresh_all()
+    shot(cashier, "cashier-dashboard.png")
+    cashier.show_page("checkout")
+    cashier.refresh_customer_selector()
+    for code in ("3*6111000000003", "6111000000006", "2*6111000000008"):
+        cashier.scan_input.setText(code); cashier.scan_barcode()
+    cashier.customer_combo.setCurrentIndex(cashier.customer_combo.findData(customer))
+    cashier.points_to_redeem, cashier.points_rate = 200, 0.10  # as if "Pay with points" was used for 200 points
+    cashier.refresh_cart()
+    cashier.set_cash_received(100)
+    shot(cashier, "cashier-checkout.png")
+    cashier.clear_checkout(); cashier.refresh_cart()
+    cashier.show_page("cash"); cashier.refresh_all()
+    shot(cashier, "cashier-cash.png")
+    cashier.close()
+
+
+def supervisor_screens():
+    supervisor = open_as(3, "youssef", "supervisor")
+    supervisor.show_page("reports"); supervisor.refresh_reports()
+    shot(supervisor, "supervisor-reports.png")
+    supervisor.close()
 
 
 QTimer.singleShot(1500, run)

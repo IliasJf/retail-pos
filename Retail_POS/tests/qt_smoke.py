@@ -204,6 +204,7 @@ def _():
     window.use_points(); app.processEvents()  # the dialog is accepted with the suggested maximum (100 points)
     check("points reduce the amount due", window.amount_due() == 2.0 and "10.00 DH" in window.points_status.text(),
           f"{window.amount_due()} / {window.points_status.text()}")
+    check("big amount-due figure shows what is left after points", window.total_label.text() == "2.00 DH", window.total_label.text())
     window.payment_combo.setCurrentIndex(window.payment_combo.findData("Card"))
     before = len(db.list_sales())
     press(window.scan_input, Qt.Key_F12)
@@ -247,6 +248,10 @@ def _():
     check("cashier window opens with limited pages", set(cashier.page_map) >= {"checkout", "cash", "settings"} and "users" not in cashier.page_map,
           ", ".join(cashier.page_map))
     check("cashier cannot open Returns or Reports", "returns" not in cashier.page_map and "reports" not in cashier.page_map)
+    cashier.refresh_dashboard()
+    check("cashier dashboard counts only their own sales (none yet)",
+          cashier.stat_cards[0][0].text() == "My sales today" and cashier.stat_cards[1][1].text() == "0" and cashier.recent_table.rowCount() == 0,
+          f"{cashier.stat_cards[0][0].text()} / {cashier.stat_cards[1][1].text()} / {cashier.recent_table.rowCount()}")
     cashier.close()
 
 

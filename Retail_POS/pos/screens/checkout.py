@@ -565,9 +565,9 @@ class CheckoutScreen:
                 row.addWidget(plus)
                 row.addWidget(remove)
                 self.cart_table.setCellWidget(i, 6, controls)
-        total = self.checkout_quote["total"] if self.checkout_quote else 0
-        self.total_label.setText("—" if self.cart and not self.checkout_quote else money(total))
         self.update_points_display()
+        # The big figure is what the customer still has to pay; points already used are shown just below it.
+        self.total_label.setText("—" if self.cart and not self.checkout_quote else money(self.amount_due()))
         tax_total = self.checkout_quote.get("tax_total", 0) if self.checkout_quote else 0
         self.tax_total_label.setText(f"{self.t('incl_tax')} {money(tax_total)}" if tax_total else "")
         self.update_change()

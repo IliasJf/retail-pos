@@ -1132,16 +1132,18 @@ def adjust_stock(product_id, quantity, note, username):
                      (product_id, row["name"], "ADJUSTMENT", quantity, note, username))
 
 
-def dashboard_data(low_stock_threshold=5):
+def dashboard_data(low_stock_threshold=5, cashier=None):
+    """Today's totals and recent sales; with cashier, only that cashier's sales (the server decides this itself)."""
     if network.enabled():
         r = network.request("GET", "/dashboard", params={"low_stock_threshold": int(low_stock_threshold)})
         return r["today_sales"], r["transactions"], r["products"], r["low"], r["recent"]
+    mine, params = ("AND cashier=?", (cashier,)) if cashier else ("", ())
     with connect() as conn:
-        today_sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
-        transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        today_sales = conn.execute(f"SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime') {mine}", params).fetchone()[0]
+        transactions = conn.execute(f"SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime') {mine}", params).fetchone()[0]
         products = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
         low = conn.execute("SELECT COUNT(*) FROM products WHERE active=1 AND stock<=?", (low_stock_threshold,)).fetchone()[0]
-        recent = conn.execute("SELECT id,created_at,payment_method,total,cashier FROM sales ORDER BY id DESC LIMIT 10").fetchall()
+        recent = conn.execute(f"SELECT id,created_at,payment_method,total,cashier FROM sales WHERE 1=1 {mine} ORDER BY id DESC LIMIT 10", params).fetchall()
     return today_sales, transactions, products, low, recent
 
 

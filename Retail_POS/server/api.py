@@ -379,27 +379,9 @@ def product_media(filename: str, user=Depends(current_user)):
 
 @app.get("/dashboard")
 def dashboard(low_stock_threshold: int = 5, user=Depends(current_user)):
-    if user["role"] == "cashier":
-        # Cashiers see their own sales totals and recent transactions, not store-wide revenue.
-        with db.connect() as conn:
-            today = conn.execute(
-                "SELECT COALESCE(SUM(total),0) FROM sales WHERE cashier=? AND date(created_at,'localtime')=date('now','localtime')",
-                (user["username"],),
-            ).fetchone()[0]
-            transactions = conn.execute(
-                "SELECT COUNT(*) FROM sales WHERE cashier=? AND date(created_at,'localtime')=date('now','localtime')",
-                (user["username"],),
-            ).fetchone()[0]
-            products_count = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
-            low = conn.execute(
-                "SELECT COUNT(*) FROM products WHERE active=1 AND stock<=?", (low_stock_threshold,)
-            ).fetchone()[0]
-            recent = conn.execute(
-                "SELECT id,created_at,payment_method,total,cashier FROM sales WHERE cashier=? ORDER BY id DESC LIMIT 10",
-                (user["username"],),
-            ).fetchall()
-    else:
-        today, transactions, products_count, low, recent = db.dashboard_data(low_stock_threshold)
+    # Cashiers see their own sales totals and recent transactions, not store-wide revenue.
+    own = user["username"] if user["role"] == "cashier" else None
+    today, transactions, products_count, low, recent = db.dashboard_data(low_stock_threshold, cashier=own)
     return {"today_sales": today, "transactions": transactions, "products": products_count, "low": low, "recent": [dict(x) for x in recent]}
 
 

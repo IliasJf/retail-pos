@@ -255,6 +255,8 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.logout_button.setText(self.t("logout"))
         self.welcome.setText(self.t("welcome")); self.overview.setText(self.t("overview"))
         default_card_keys = ["today_sales", "transactions", "product_count", "low_stock"]
+        if self.current_user.get("role") == "cashier":  # a cashier's cards count only their own sales
+            default_card_keys[:2] = ["my_sales_today", "my_transactions"]
         for (title, _), key in zip(self.stat_cards, default_card_keys): title.setText(self.t(key))
         for group, title_key in getattr(self, "dashboard_groups", []): group.setTitle(self.t(title_key))
         self.recent_table.setHorizontalHeaderLabels([self.t("sale_id"), self.t("date"), self.t("method"), self.t("amount"), self.t("cashier")])

@@ -53,6 +53,23 @@ class SupervisorAccountTests(RoleDatabase):
         self.assertEqual(roles["sara"], "supervisor")
 
 
+class CashierDashboardTests(RoleDatabase):
+    def _sell(self, cashier, qty):
+        db.open_cash_shift(cashier, 100)
+        lines = [{"product_id": self.pid, "qty": qty, "price": 10}]
+        quote = db.quote_sale(lines, cashier)
+        db.create_sale(lines, "Card", cashier, 0, expected_lines=[line["line_total"] for line in quote["lines"]])
+
+    def test_cashier_dashboard_shows_only_their_own_sales(self):
+        self._sell("ali", 2)
+        self._sell("omar", 5)
+        today, count, _, _, recent = db.dashboard_data(cashier="ali")
+        self.assertEqual((today, count), (20, 1))
+        self.assertEqual({row["cashier"] for row in recent}, {"ali"})
+        today, count, _, _, recent = db.dashboard_data()
+        self.assertEqual((today, count, len(recent)), (70, 2, 2))
+
+
 class SupervisorApprovalTests(RoleDatabase):
     def test_supervisor_approves_a_cashier_price_override(self):
         token = db.approve_price_override("ali", self.pid, 1, 8, "damaged box", "sara", "supervisor1", regular_price=10)
