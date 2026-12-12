@@ -33,7 +33,7 @@ The desktop interface uses a shared light theme across checkout, management scre
 
 ### Cashier and cash management
 - Hold a cart and resume it later from the same cashier account, including after restarting the application.
-- Cashier accounts see Dashboard, Cash Register and Cash Management only.
+- Cashier accounts see Dashboard, Cash Register, Cash Management and Settings only. Supervisors also see Returns & Refunds and Sales Reports (see [User roles](#user-roles)).
 - USB keyboard-wedge barcode scanner support (configure scanner to send Enter after each code).
 - Product name, photo, current selling price and stock-controlled cart row appear after scanning.
 - Walk-in or registered customer selection.
@@ -59,6 +59,39 @@ The desktop interface uses a shared light theme across checkout, management scre
 
 ---
 
+## User roles
+
+Every account has one of three roles. Create accounts as an administrator in **Users → Create user**; each new person chooses their own password at first sign-in.
+
+| What they can do | Cashier | Supervisor | Administrator |
+|---|:---:|:---:|:---:|
+| Sell at the Cash Register, hold and resume sales, print receipts | ✓ | ✓ | ✓ |
+| Open and close their own cash shift, cash in / cash out | ✓ | ✓ | ✓ |
+| Look up receipts and print duplicates | own sales | all sales | all sales |
+| Change a price at the register | asks for approval | ✓ | ✓ |
+| Refund a sale | asks for approval, own receipts | ✓ | ✓ |
+| Approve a cashier's price change or refund (on the cashier's register) | | ✓ | ✓ |
+| Returns & Refunds page, Sales Reports, CSV export | | ✓ | ✓ |
+| End-of-day Z report and closing the business day | | ✓ | ✓ |
+| Close another cashier's shift (central mode) | | ✓ | ✓ |
+| Dashboard | own sales today | store sales today | full dashboard with profit, stock value, expiry |
+| Products, prices, promotions, stock, stocktaking, expiry, labels | | | ✓ |
+| Customers, suppliers, purchases, expenses, profit report | | | ✓ |
+| Users, store settings (TVA, currency, scale), backups, activity log | | | ✓ |
+| Language and own password (Settings) | ✓ | ✓ | ✓ |
+
+Rules that apply to everyone:
+
+- **Nobody approves their own request.** Approvals need a *different* administrator or supervisor, who types their username and password on the cashier's register. If the owner also sells, give them two accounts: an administrator account for managing and a cashier account for selling.
+- Every approval is recorded in the **Activity** log and on the **Z report** with the approver's name, and the receipt shows the price change.
+- An approval expires after 10 minutes and covers one cart line.
+- A supervisor's own price change shows as *Supervisor price override* on the receipt; an administrator's as *Admin price override*.
+- In multi-computer mode the server enforces the same rules, so a register cannot be modified to bypass them.
+
+A typical small shop: the owner is the **administrator**, the shift leader is a **supervisor**, and the till staff are **cashiers**.
+
+---
+
 ## Single-computer installation (Windows 10/11)
 
 1. Install Python 3.10 or newer from https://www.python.org/downloads/ and enable **Add Python to PATH**.
@@ -79,7 +112,7 @@ Application data is stored in `%LOCALAPPDATA%\RetailPOS` on Windows (database, p
 - Username: `admin`
 - Password: `admin123`
 
-The first sign-in asks you to choose a new password before the app opens; the default hint disappears once it is changed. Create separate cashier accounts from **Users**. Passwords use salted PBKDF2-HMAC-SHA256 hashes.
+The first sign-in asks you to choose a new password before the app opens; the default hint disappears once it is changed. Create cashier and supervisor accounts from **Users** (see [User roles](#user-roles)). Passwords use salted PBKDF2-HMAC-SHA256 hashes.
 
 - Any user can change their own password from **Settings → Change my password**.
 - When an administrator resets someone's password, that user must choose a new one at their next sign-in.
@@ -147,8 +180,8 @@ Package barcodes must be unique. Remove package conversions before changing a pr
 2. Enter inclusive start and end dates, using the POS host's local calendar in central mode. Choose a percentage discount or a fixed-price bundle. A 3-for-$5 offer prices every complete group of three on the cart line at $5 and charges the regular price for the remaining units.
 3. Leave the coupon field empty for an automatic offer. For a coupon offer, enter a reusable code. At checkout, type the code and click **Apply coupon**. Clear the field and click **Apply coupon** again to remove it. If the offer requires a registered customer, select that customer at checkout.
 4. Checkout picks the lowest eligible price on each line. Offers do not stack. The receipt records the applied adjustment, and returns prorate the amount actually paid.
-5. To override a price, sign in as an administrator, select a checkout line, and click **Override selected price**. The override replaces the offer for that line. Enter `-1` to remove it.
-6. Cashiers can select a line and click **Request price override**. Enter the proposed unit price and a reason, then have an administrator review the line and enter their credentials in the approval dialog. The cashier stays signed in. The approval expires after 10 minutes and applies once, to that cashier and line quantity. Changing the quantity removes the approval. A completed approved override appears in **Activity** and the day's Z report.
+5. To override a price, sign in as an administrator or supervisor, select a checkout line, and click **Override selected price**. The override replaces the offer for that line. Enter `-1` to remove it.
+6. Cashiers can select a line and click **Request price override**. Enter the proposed unit price and a reason, then have an administrator or supervisor review the line and enter their credentials in the approval dialog. The cashier stays signed in. The approval expires after 10 minutes and applies once, to that cashier and line quantity. Changing the quantity removes the approval. A completed approved override appears in **Activity** and the day's Z report.
 
 For a central installation, update the server and all workstations together. The application adds promotion tables and sale-line fields when it opens the database.
 
@@ -158,7 +191,7 @@ Upload JPG/JPEG/PNG/WEBP/BMP, or use **Take photo** with a connected webcam. Web
 ### End-of-day close (Z report)
 
 1. Have each cashier close their shift in **Cash Management** and enter the counted cash.
-2. Sign in as an administrator and go to **Reports → End-of-day Z report**. Review gross sales, refunds, net sales, payments by tender, cash movements, and expected versus counted cash for each closed shift.
+2. Sign in as an administrator or supervisor and go to **Sales Reports → End-of-day Z report**. Review gross sales, refunds, net sales, payments by tender, cash movements, and expected versus counted cash for each closed shift.
 3. Choose **Close business day** to save a numbered snapshot. Closing today locks sales, refunds, and register activity until the next local calendar day. A repeated close returns the original report.
 4. To reprint, select the business date and choose **Print saved report**.
 
@@ -166,11 +199,11 @@ The local calendar comes from the central host in multi-computer mode and from t
 
 ### Receipt lookup and duplicate printing
 
-Open **Receipt lookup** from **Cash Register** or the administrator's **Reports** page. Search by receipt number, date, payment method, or cashier username. Date filters use the POS host's local calendar. Cashiers can search their own sales, and administrators can search all sales.
+Open **Receipt lookup** from **Cash Register** or the **Sales Reports** page. Search by receipt number, date, payment method, or cashier username. Date filters use the POS host's local calendar. Cashiers can search their own sales; supervisors and administrators can search all sales.
 
-Select a receipt to see the original line totals, applied adjustments, and quantities already returned. **Print duplicate** opens a receipt marked **DUPLICATE** with the original charged amounts. Administrators can also choose **Process return** to open the existing refund workflow for that sale.
+Select a receipt to see the original line totals, applied adjustments, and quantities already returned. **Print duplicate** opens a receipt marked **DUPLICATE** with the original charged amounts. Supervisors and administrators can also choose **Process return** to open the existing refund workflow for that sale.
 
-Cashiers can choose **Request refund** on a receipt they issued. Select the item, quantity, restock choice, reason, and refund method. An administrator reviews the exact refund amount and approves it with their credentials while the cashier stays signed in. Cash refunds require an open shift for the cashier. The POS records the refund and stock adjustment and includes the approval in **Activity** and the **Z report**. Card refunds are recorded in the POS and must also be issued on the payment terminal.
+Cashiers can choose **Request refund** on a receipt they issued. Select the item, quantity, restock choice, reason, and refund method. An administrator or supervisor reviews the exact refund amount and approves it with their credentials while the cashier stays signed in. Cash refunds require an open shift for the cashier. The POS records the refund and stock adjustment and includes the approval in **Activity** and the **Z report**. Card refunds are recorded in the POS and must also be issued on the payment terminal.
 
 Older sales still use their stored prices, discounts, and amounts. Sales made after this update also retain the store name and item units on the receipt. Update the central host and workstations together to use receipt lookup in central mode.
 
@@ -200,7 +233,7 @@ The central server runs on one PC that remains powered on and connected to the s
 5. Find the host PC's LAN IPv4 address with `ipconfig` (for example `192.168.1.10`).
 6. Keep the server window running while cashier computers are in use.
 
-The first launch creates the default `admin / admin123` account in the host database if no users exist. Change the password and create cashier accounts from the host database.
+The first launch creates the default `admin / admin123` account in the host database if no users exist. Change the password and create supervisor and cashier accounts from the host database.
 
 ### 2. Each cashier/admin workstation
 

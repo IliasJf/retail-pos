@@ -2,6 +2,13 @@
 
 ## Delivered modules
 
+### Supervisor role (December 2026)
+- New **Supervisor** role between cashier and administrator: sells, approves cashier price changes and refunds, changes prices and processes returns directly, sees all receipts and sales reports, and runs the Z report and day close.
+- Products, prices, stock, users, settings and backups stay administrator-only; a supervisor can open shifts and move cash only on their own drawer.
+- Existing databases are upgraded automatically to accept the new role.
+- The README has a full "who can do what" table.
+- 76 automated tests and 31 Qt screen checks pass.
+
 ### Tax, faster checkout, printing and translations (December 2026)
 - TVA: per-product tax rate (prices include tax), tax stored on every sale line, receipt breakdown by rate with store address and ICE, Z report tax by rate net of refunds, default rate for new products.
 - Currency code, symbol and symbol position are settings (e.g. MAD / DH after the amount).

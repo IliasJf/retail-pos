@@ -176,7 +176,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 return db.process_approved_return(line, 1, True, operator, "Damaged package", "Cash",
                                                   supervisor, password, offer["refund"], offer["returned_quantity"])
 
-            with self.assertRaisesRegex(ValueError, "administrator's credentials"):
+            with self.assertRaisesRegex(ValueError, "administrator or supervisor"):
                 record(supervisor="cashier-b", password="cashier-b-password")
             with self.assertRaisesRegex(ValueError, "not found"):
                 record(operator="cashier-b")
@@ -212,10 +212,10 @@ class DatabaseWorkflowTests(unittest.TestCase):
             db.create_user("operator", "operator-test-password")
             db.create_user("other-cashier", "another-test-password")
             product_id = db.save_product(None, "approval-test", "Approval Item", "Food", 1, 5, 20, None, "admin")
-            with self.assertRaisesRegex(ValueError, "administrator's credentials"):
+            with self.assertRaisesRegex(ValueError, "administrator or supervisor"):
                 db.approve_price_override("operator", product_id, 2, 3, "Damaged label",
                                           "other-cashier", "another-test-password", regular_price=5)
-            with self.assertRaisesRegex(ValueError, "administrator's credentials"):
+            with self.assertRaisesRegex(ValueError, "administrator or supervisor"):
                 db.approve_price_override("operator", product_id, 2, 3, "Damaged label", "admin", "wrong", regular_price=5)
             with self.assertRaisesRegex(ValueError, "regular price has changed"):
                 db.approve_price_override("operator", product_id, 2, 3, "Damaged label",
@@ -394,9 +394,9 @@ class DatabaseWorkflowTests(unittest.TestCase):
     def test_only_administrators_can_override_checkout_price(self):
         product_id = db.save_product(None, "promo-override", "Override Test", "Food", 0.50, 3, 10, None, "admin")
         cart = [{"product_id": product_id, "qty": 2, "price": 3, "override_price": 1.25}]
-        with self.assertRaisesRegex(ValueError, "Only administrators"):
+        with self.assertRaisesRegex(ValueError, "Only an administrator or supervisor"):
             db.quote_sale(cart, "cashier1")
-        with self.assertRaisesRegex(ValueError, "Only administrators"):
+        with self.assertRaisesRegex(ValueError, "Only an administrator or supervisor"):
             db.create_sale(cart, "Card", "cashier1", 2.50, expected_lines=[2.50])
         quote = db.quote_sale(cart, "admin")
         self.assertEqual(quote["total"], 2.50)

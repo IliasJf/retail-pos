@@ -116,7 +116,7 @@ class UserDialog(QDialog):
         form = QFormLayout(self)
         self.username = QLineEdit()
         self.password = QLineEdit(); self.password.setEchoMode(QLineEdit.Password)
-        self.role = QComboBox(); self.role.addItem(self.t("cashier_role"), "cashier"); self.role.addItem(self.t("admin"), "admin")
+        self.role = QComboBox(); self.role.addItem(self.t("cashier_role"), "cashier"); self.role.addItem(self.t("supervisor_role"), "supervisor"); self.role.addItem(self.t("admin"), "admin")
         form.addRow(self.t("username"), self.username)
         form.addRow(self.t("password"), self.password)
         form.addRow(self.t("role"), self.role)

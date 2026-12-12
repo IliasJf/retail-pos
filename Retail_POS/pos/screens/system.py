@@ -153,7 +153,7 @@ class SystemScreens:
         if not self.is_admin(): return
         rows = db.list_users(); self.user_table.setRowCount(len(rows))
         for i, row in enumerate(rows):
-            values = [row["username"], self.t("admin") if row["role"] == "admin" else self.t("cashier_role"), self.t("active") if row["active"] else self.t("inactive"), row["created_at"]]
+            values = [row["username"], self.role_label(row["role"]), self.t("active") if row["active"] else self.t("inactive"), row["created_at"]]
             for j, value in enumerate(values): self.user_table.setItem(i, j, QTableWidgetItem(str(value)))
             self.user_table.item(i, 0).setData(Qt.UserRole, row["id"])
 

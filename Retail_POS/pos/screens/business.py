@@ -83,7 +83,7 @@ class BusinessScreens:
         self.page_map["finance"] = page
 
     def open_z_report(self):
-        if not self.require_admin():
+        if not self.require_manager():
             return
         try:
             initial = db.get_z_report()
@@ -224,12 +224,12 @@ class BusinessScreens:
 
 
     def refresh_reports(self):
-        if not self.is_admin(): return
+        if not self.is_manager() or not hasattr(self, "report_table"): return
         rows = db.list_sales()
         self._fill_table(self.report_table, rows, lambda r: [r["id"], r["created_at"], r["payment_method"], money(r["total"]), r["cashier"]])
 
     def export_sales(self):
-        if not self.require_admin(): return
+        if not self.require_manager(): return
         path, _ = QFileDialog.getSaveFileName(self, self.t("export_csv"), "sales_report.csv", "CSV files (*.csv)")
         if not path: return
         rows = db.list_sales()
@@ -357,12 +357,12 @@ class BusinessScreens:
 
     # --- Returns and refunds -------------------------------------------------
     def refresh_returns(self):
-        if not self.is_admin() or not hasattr(self, "return_table"): return
+        if not self.is_manager() or not hasattr(self, "return_table"): return
         rows = db.list_returns()
         self._fill_table(self.return_table, rows, lambda r: [f"#{r['id']}", f"#{r['sale_id']}", r["created_at"], r["cashier"], money(r["refund_total"]), r["refund_method"], r["reason"]])
 
     def process_return_dialog(self, sale_id=None, *, parent=None):
-        is_admin = self.is_admin()
+        is_admin = self.is_manager()  # administrators and supervisors process returns directly
         if not is_admin and sale_id is None:
             return
         parent = parent or self

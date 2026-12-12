@@ -75,7 +75,7 @@ def initialize():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT NOT NULL UNIQUE,
             password_hash TEXT NOT NULL,
-            role TEXT NOT NULL DEFAULT 'cashier' CHECK(role IN ('admin','cashier')),
+            role TEXT NOT NULL DEFAULT 'cashier' CHECK(role IN ('admin','supervisor','cashier')),
             active INTEGER NOT NULL DEFAULT 1,
             must_change_password INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -323,6 +323,7 @@ def initialize():
             for name, definition in fields.items():
                 if name not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+        _allow_supervisor_role(conn)
         conn.execute("UPDATE products SET updated_at=CURRENT_TIMESTAMP WHERE updated_at IS NULL")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_products_scale_code ON products(scale_code) WHERE scale_code IS NOT NULL AND scale_code <> ''")
         # Preserve existing on-hand inventory as an opening lot so new FEFO sales work after upgrade.
@@ -344,6 +345,10 @@ def initialize():
 
 
 DEFAULT_ADMIN_PASSWORD = "admin123"
+ROLES = ("admin", "supervisor", "cashier")
+# Roles that may approve a cashier's price change or refund, change prices at their own
+# register, process returns directly and close the business day.
+MANAGER_ROLES = ("admin", "supervisor")
 PAYMENT_METHODS = ("Cash", "Card", "Other")
 MIN_PASSWORD_LENGTH = 8
 LOGIN_MAX_FAILURES = 5
@@ -366,6 +371,27 @@ def _password_matches(stored_hash, password):
         return secrets.compare_digest(actual, expected)
     except (ValueError, TypeError, AttributeError):
         return False
+
+
+def _allow_supervisor_role(conn):
+    """Databases made before the supervisor role only accept admin and cashier: rebuild the users table."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").fetchone()[0]
+    if "'supervisor'" in sql:
+        return
+    conn.execute("ALTER TABLE users RENAME TO users_before_supervisor")
+    conn.execute("""CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'cashier' CHECK(role IN ('admin','supervisor','cashier')),
+            active INTEGER NOT NULL DEFAULT 1,
+            must_change_password INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+    conn.execute("""INSERT INTO users(id,username,password_hash,role,active,must_change_password,created_at)
+                    SELECT id,username,password_hash,role,active,must_change_password,created_at
+                    FROM users_before_supervisor""")
+    conn.execute("DROP TABLE users_before_supervisor")
 
 
 def _insert_user(conn, username, password, role, must_change=False):
@@ -462,8 +488,8 @@ def create_user(username, password, role="cashier"):
     username = username.strip()
     if not username or len(password) < 8:
         raise ValueError("Enter a username and a password of at least 8 characters.")
-    if role not in ("admin", "cashier"):
-        raise ValueError("Role must be admin or cashier.")
+    if role not in ROLES:
+        raise ValueError("Role must be admin, supervisor or cashier.")
     with connect() as conn:
         _insert_user(conn, username, password, role)
 
@@ -765,8 +791,8 @@ def approve_price_override(cashier, product_id, quantity, unit_price, reason, ap
 
 def _verify_supervisor(cashier, approver, password):
     supervisor = verify_login(approver, password)
-    if not supervisor or supervisor["role"] != "admin" or supervisor["username"] == cashier:
-        raise ValueError("Approval requires a different active administrator's credentials.")
+    if not supervisor or supervisor["role"] not in MANAGER_ROLES or supervisor["username"] == cashier:
+        raise ValueError("Approval requires a different active administrator or supervisor.")
     return supervisor["username"]
 
 
@@ -776,10 +802,10 @@ def _approval_hash(token):
 
 def _get_override_approval(conn, token, cashier, product_id, quantity, regular_price, unit_price):
     if not isinstance(token, str) or not 1 <= len(token) <= 128:
-        raise ValueError("Only administrators can override prices without supervisor approval.")
+        raise ValueError("Only an administrator or supervisor can change a price without approval.")
     row = conn.execute("""
         SELECT a.id,a.approver,a.reason FROM price_override_approvals a
-        JOIN users u ON u.username=a.approver AND u.active=1 AND u.role='admin'
+        JOIN users u ON u.username=a.approver AND u.active=1 AND u.role IN ('admin','supervisor')
         JOIN users cashier_user ON cashier_user.username=a.cashier AND cashier_user.active=1
             AND cashier_user.role='cashier'
         WHERE a.token_hash=? AND a.cashier=? AND a.product_id=? AND a.quantity=?
@@ -794,9 +820,10 @@ def _quote_sale(conn, cart, customer_id, coupon, cashier):
     coupon = coupon.strip().upper()
     if customer_id is not None and not conn.execute("SELECT 1 FROM customers WHERE id=?", (customer_id,)).fetchone():
         raise ValueError("Selected customer was not found.")
-    admin = any(item.get("override_price") is not None for item in cart) and conn.execute(
-        "SELECT 1 FROM users WHERE username=? AND role='admin' AND active=1", (cashier,)
+    manager = any(item.get("override_price") is not None for item in cart) and conn.execute(
+        "SELECT role FROM users WHERE username=? AND role IN ('admin','supervisor') AND active=1", (cashier,)
     ).fetchone()
+    admin = bool(manager)
     approvals = {}
     today = datetime.now().date().isoformat()
     normalized = []
@@ -818,7 +845,8 @@ def _quote_sale(conn, cart, customer_id, coupon, cashier):
         override = item.get("override_price")
         if override is not None:
             override = _validate_override_price(override)
-            total, adjustment = line_total(qty, override), "Admin price override"
+            total, adjustment = line_total(qty, override), (
+                "Supervisor price override" if manager and manager["role"] == "supervisor" else "Admin price override")
             if not admin:
                 approval = _get_override_approval(conn, item.get("override_approval"), cashier,
                                                   product_id, qty, price, override)
@@ -1703,10 +1731,10 @@ def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_meth
         if approver:
             valid_roles = conn.execute("""
                 SELECT COUNT(*) FROM users WHERE active=1
-                AND ((username=? AND role='cashier') OR (username=? AND role='admin'))
+                AND ((username=? AND role='cashier') OR (username=? AND role IN ('admin','supervisor')))
             """, (cashier, approver)).fetchone()[0]
             if valid_roles != 2:
-                raise ValueError("The cashier or approving administrator is unavailable.")
+                raise ValueError("The cashier or approving administrator or supervisor is unavailable.")
         item, already, refund = _return_amount(conn, sale_item_id, quantity, cashier if approver else None)
         if approver and expected != (refund, already):
             raise ValueError("The refundable quantity or amount changed. Review a fresh refund quote.")

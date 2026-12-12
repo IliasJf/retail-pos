@@ -4,12 +4,17 @@ Keys are the English text itself; MainWindow.t() falls back to the English text 
 """
 
 EN = {
+    'supervisor_role': 'Supervisor',
+    'manager_only': 'This action is available to administrators and supervisors only.',
     "incl_tax": "incl. tax",
     "product": "Product",
     "tax_rate": "Tax rate (TVA %)",
 }
 
 FR = {
+    'supervisor_role': 'Superviseur',
+    'manager_only': 'Action réservée aux administrateurs et aux superviseurs.',
+    'Request refund': 'Demander un remboursement',
     "Override selected price": "Modifier le prix de la ligne",
     "Request price override": "Demander un changement de prix",
     "Too many failed sign-in attempts for this account. Try again in a few minutes.": "Trop de tentatives de connexion échouées pour ce compte. Réessayez dans quelques minutes.",
@@ -311,6 +316,9 @@ FR = {
 }
 
 AR = {
+    'supervisor_role': 'مشرف',
+    'manager_only': 'هذه العملية متاحة للمدير والمشرف فقط.',
+    'Request refund': 'طلب استرداد',
     "Override selected price": "تعديل سعر السطر المحدد",
     "Request price override": "طلب تعديل السعر",
     "Too many failed sign-in attempts for this account. Try again in a few minutes.": "محاولات دخول فاشلة كثيرة لهذا الحساب. حاول مرة أخرى بعد بضع دقائق.",

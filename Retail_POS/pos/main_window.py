@@ -52,7 +52,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self._building = False
         self._translate_ui()
         self.refresh_all()
-        if self.current_user["role"] == "cashier":
+        if not self.is_admin():
             self.show_page("checkout")
         # Cashiers need an opening float before their first sale in a shift.
         QTimer.singleShot(250, self.ensure_cash_shift)
@@ -75,6 +75,29 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
 
     def is_admin(self):
         return self.current_user.get("role") == "admin"
+
+    def is_manager(self):
+        """Administrator or supervisor: may approve, change prices, process returns and close the day."""
+        return self.current_user.get("role") in ("admin", "supervisor")
+
+    def allowed_pages(self):
+        """Pages this user may open, or None for every page (administrator)."""
+        if self.is_admin():
+            return None
+        pages = {"dashboard", "checkout", "cash", "settings"}
+        if self.is_manager():
+            pages |= {"returns", "reports"}
+        return pages
+
+    def role_label(self, role=None):
+        role = role or self.current_user.get("role")
+        return {"admin": self.t("admin"), "supervisor": self.t("supervisor_role")}.get(role, self.t("cashier_role"))
+
+    def require_manager(self):
+        if not self.is_manager():
+            QMessageBox.warning(self, self.t("app"), self.t("manager_only"))
+            return False
+        return True
 
     def require_admin(self):
         if not self.is_admin():
@@ -108,7 +131,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             ("nav_business", ["customers", "suppliers", "purchases", "reports", "finance"]),
             ("nav_system", ["activity", "users", "settings"]),
         ]
-        allowed = {"dashboard", "checkout", "cash", "settings"} if not self.is_admin() else None
+        allowed = self.allowed_pages()
         for group_key, keys in groups:
             keys = [key for key in keys if allowed is None or key in allowed]
             if not keys:
@@ -159,9 +182,11 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.pages = QStackedWidget(); content.addWidget(self.pages, 1)
         self.page_map = {}
         self._make_dashboard(); self._make_checkout(); self._make_cash()
+        if self.is_manager():
+            self._make_returns(); self._make_reports()
         if self.is_admin():
             self._make_products(); self._make_inventory(); self._make_stocktake(); self._make_expiry(); self._make_customers(); self._make_suppliers(); self._make_purchases()
-            self._make_returns(); self._make_reports(); self._make_finance(); self._make_labels(); self._make_activity(); self._make_users()
+            self._make_finance(); self._make_labels(); self._make_activity(); self._make_users()
         self._make_settings()
         self.page_indices = {}
         for key in ["dashboard", "checkout", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
@@ -213,7 +238,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self._apply_tracked(widget, setter, english)
         for table, headers in self._tracked_tables:
             table.setHorizontalHeaderLabels([self.t(h) for h in headers])
-        self.user_label.setText(f"{self.current_user['username']} · {self.t('admin') if self.is_admin() else self.t('cashier_role')}")
+        self.user_label.setText(f"{self.current_user['username']} · {self.role_label()}")
         self.language_label.setText(self.t("language"))
         self.language_box.blockSignals(True)
         self.language_box.setCurrentIndex(max(0, self.language_box.findData(self.language)))
@@ -251,15 +276,17 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.hold_sale_button.setText(f"{self.t('hold_sale')} (F8)")
         self.resume_sale_button.setText(f"{self.t('resume_sale')} (F9)")
         self.open_shift_button.setText(self.t("open_shift")); self.cash_in_button.setText(self.t("cash_in")); self.cash_out_button.setText(self.t("cash_out")); self.close_shift_button.setText(self.t("close_shift"))
+        if self.is_manager():
+            self.process_return_button.setText(self.t("process_return"))
+            self.export_button.setText(self.t("export_csv")); self.report_table.setHorizontalHeaderLabels([self.t("sale_id"), self.t("date"), self.t("method"), self.t("amount"), self.t("cashier")])
         if self.is_admin():
             self.add_customer_button.setText(self.t("add_customer")); self.add_supplier_button.setText(self.t("add_supplier")); self.supplier_purchase_button.setText(self.t("receive_purchase")); self.new_purchase_button.setText(self.t("receive_purchase")); self.supplier_payment_button.setText(self.t("Record supplier payment"))
-            self.process_return_button.setText(self.t("process_return")); self.finance_refresh_button.setText(self.t("refresh_report")); self.add_expense_button.setText(self.t("add_expense")); self.print_labels_button.setText(self.t("print_labels"))
+            self.finance_refresh_button.setText(self.t("refresh_report")); self.add_expense_button.setText(self.t("add_expense")); self.print_labels_button.setText(self.t("print_labels"))
             self.label_search.setPlaceholderText(self.t("search"))
             self.product_search.setPlaceholderText(self.t("search")); self.add_product_button.setText(self.t("add_product")); self.edit_product_button.setText(self.t("edit_product")); self.deactivate_product_button.setText(self.t("delete_product"))
             self.product_table.setHorizontalHeaderLabels([self.t("photo_short"), self.t("barcode"), self.t("scale_plu"), self.t("name"), self.t("category"), self.t("base_unit"), self.t("cost_price"), self.t("selling_price"), self.t("stock")])
             self.inventory_search.setPlaceholderText(self.t("search")); self.adjust_button.setText(self.t("adjust_stock"))
             self.inventory_table.setHorizontalHeaderLabels([self.t("barcode"), self.t("name"), self.t("stock"), self.t("selling_price"), self.t("date")])
-            self.export_button.setText(self.t("export_csv")); self.report_table.setHorizontalHeaderLabels([self.t("sale_id"), self.t("date"), self.t("method"), self.t("amount"), self.t("cashier")])
             self.create_user_button.setText(self.t("create_user")); self.user_toggle_button.setText(self.t("enable") + " / " + self.t("disable")); self.reset_password_button.setText(self.t("reset_password"))
             if hasattr(self, "expiry_table"):
                 self.expiry_refresh_button.setText(self.t("Refresh")); self.expiry_writeoff_button.setText(self.t("Write off selected batch"))
@@ -320,7 +347,8 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.refresh_all()
 
     def show_page(self, key):
-        if key not in self.page_map or (not self.is_admin() and key not in ("dashboard", "checkout", "cash", "settings")):
+        allowed = self.allowed_pages()
+        if key not in self.page_map or (allowed is not None and key not in allowed):
             QMessageBox.warning(self, self.t("app"), self.t("admin_only")); return
         index = self.page_indices[key]
         self.pages.setCurrentIndex(index); self.page_title.setText(self.t(key))
@@ -356,9 +384,11 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
 
     def refresh_all(self):
         self.refresh_dashboard(); self.refresh_cart(); self.refresh_customer_selector()
+        if self.is_manager():
+            self.refresh_reports(); self.refresh_returns()
         if self.is_admin():
-            self.refresh_products(); self.refresh_inventory(); self.refresh_stocktake(); self.refresh_expiry(); self.refresh_reports(); self.refresh_users()
-            self.refresh_customers(); self.refresh_suppliers(); self.refresh_purchases(); self.refresh_returns(); self.refresh_finance(); self.refresh_labels(); self.refresh_activity()
+            self.refresh_products(); self.refresh_inventory(); self.refresh_stocktake(); self.refresh_expiry(); self.refresh_users()
+            self.refresh_customers(); self.refresh_suppliers(); self.refresh_purchases(); self.refresh_finance(); self.refresh_labels(); self.refresh_activity()
         self.refresh_cash()
 
     def _fill_table(self, table, rows, formatter):

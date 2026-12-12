@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMessageBox
+from PySide6.QtWidgets import QApplication, QInputDialog, QLineEdit, QMessageBox, QPushButton
 
 from pos import database as db
 from pos import receipts
@@ -223,7 +223,24 @@ def _():
     cashier.show(); app.processEvents()
     check("cashier window opens with limited pages", set(cashier.page_map) >= {"checkout", "cash", "settings"} and "users" not in cashier.page_map,
           ", ".join(cashier.page_map))
+    check("cashier cannot open Returns or Reports", "returns" not in cashier.page_map and "reports" not in cashier.page_map)
     cashier.close()
+
+
+@step("supervisor window")
+def _():
+    db.create_user("super1", "password123", "supervisor")
+    supervisor = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    supervisor.show(); app.processEvents()
+    pages = set(supervisor.page_map)
+    check("supervisor gets register, returns, reports and Z report pages", pages == {"dashboard", "checkout", "cash", "returns", "reports", "settings"},
+          ", ".join(sorted(pages)))
+    check("supervisor changes prices directly", "Override selected price" in [b.text() for b in supervisor.findChildren(QPushButton)])
+    check("supervisor role shown in the sidebar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
+    supervisor.open_z_report()
+    supervisor.refresh_reports(); supervisor.refresh_returns()
+    check("supervisor sees every cashier's sales in Reports", supervisor.report_table.rowCount() >= 1, str(supervisor.report_table.rowCount()))
+    supervisor.close()
 
 
 window.close()

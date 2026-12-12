@@ -147,7 +147,7 @@ class CheckoutScreen:
         coupon_row.addWidget(self.coupon_input, 1)
         coupon_row.addWidget(apply_button)
         summary.addLayout(coupon_row)
-        override_label = "Override selected price" if self.is_admin() else "Request price override"
+        override_label = "Override selected price" if self.is_manager() else "Request price override"
         override_button = self._tt(QPushButton(), override_label)
         override_button.clicked.connect(self.set_price_override)
         summary.addWidget(override_button)
@@ -347,7 +347,7 @@ class CheckoutScreen:
         elif value < 0:
             QMessageBox.warning(self, self.t("Price override"), self.t("Enter -1 or a nonnegative unit price."))
             return
-        elif self.is_admin():
+        elif self.is_manager():
             item["override_price"] = value
         else:
             token = self.request_price_approval(item, value)
@@ -704,7 +704,7 @@ class CheckoutScreen:
         search.setObjectName("primary")
         for field in (number, use_date, day):
             filters.addWidget(field)
-        if self.is_admin():
+        if self.is_manager():
             filters.addWidget(cashier)
         else:
             cashier.hide()
@@ -724,7 +724,7 @@ class CheckoutScreen:
         actions = QHBoxLayout()
         more = QPushButton(self.t("Load more"))
         duplicate = QPushButton(self.t("Print duplicate"))
-        return_button = QPushButton("Process return" if self.is_admin() else "Request refund")
+        return_button = QPushButton(self.t("Process return" if self.is_manager() else "Request refund"))
         close_button = QPushButton(self.t("close"))
         actions.addWidget(more)
         actions.addStretch()
@@ -733,7 +733,7 @@ class CheckoutScreen:
         actions.addWidget(close_button)
         layout.addLayout(actions)
 
-        scope = None if self.is_admin() else self.current_user["username"]
+        scope = None if self.is_manager() else self.current_user["username"]
         active_filters = {}
         cursor = None
         selected_sale = None

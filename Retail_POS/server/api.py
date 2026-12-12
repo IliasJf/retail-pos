@@ -222,6 +222,16 @@ def current_user(user=Depends(signed_in_user)):
     return user
 
 
+MANAGER_ROLES = db.MANAGER_ROLES
+
+
+def manager_user(user=Depends(current_user)):
+    """Administrators and supervisors: returns, store-wide receipts and the Z report."""
+    if user.get("role") not in MANAGER_ROLES:
+        raise HTTPException(403, "Administrator or supervisor permission required")
+    return user
+
+
 def admin_user(user=Depends(current_user)):
     if user.get("role") != "admin":
         raise HTTPException(403, "Administrator permission required")
@@ -468,7 +478,7 @@ def post_sale(body: SaleBody, user=Depends(current_user)):
 
 
 @app.get("/z-report")
-def z_report(business_date: str = "", user=Depends(admin_user)):
+def z_report(business_date: str = "", user=Depends(manager_user)):
     try:
         return db.get_z_report(business_date)
     except ValueError as exc:
@@ -476,7 +486,7 @@ def z_report(business_date: str = "", user=Depends(admin_user)):
 
 
 @app.post("/z-report/close")
-def close_z_report(body: ZReportCloseBody, user=Depends(admin_user)):
+def close_z_report(body: ZReportCloseBody, user=Depends(manager_user)):
     try:
         return db.close_business_day(body.business_date, user["username"])
     except ValueError as exc:
@@ -494,7 +504,7 @@ def sales(limit: int = 0, user=Depends(current_user)):
 @app.get("/receipts")
 def receipts(sale_id: int | None = None, business_date: str = "", cashier: str = "",
              payment_method: str = "", before_id: int | None = None, user=Depends(current_user)):
-    scope = None if user["role"] == "admin" else user["username"]
+    scope = None if user["role"] in MANAGER_ROLES else user["username"]
     try:
         return db.search_receipts(sale_id, business_date, cashier, payment_method, before_id,
                                   cashier_scope=scope)
@@ -724,7 +734,7 @@ def shift_active(cashier: str, user=Depends(current_user)):
 
 @app.post("/shifts/open")
 def shift_open(body: ShiftOpenBody, user=Depends(current_user)):
-    if user["role"] == "cashier" and body.cashier != user["username"]:
+    if user["role"] != "admin" and body.cashier != user["username"]:
         raise HTTPException(403, "Cashier identity mismatch")
     try:
         return {"shift_id": db.open_cash_shift(body.cashier, body.opening_cash)}
@@ -734,7 +744,7 @@ def shift_open(body: ShiftOpenBody, user=Depends(current_user)):
 
 @app.post("/shifts/movement")
 def shift_movement(body: ShiftMovementBody, user=Depends(current_user)):
-    if user["role"] == "cashier" and body.cashier != user["username"]:
+    if user["role"] != "admin" and body.cashier != user["username"]:
         raise HTTPException(403, "Cashier identity mismatch")
     try:
         return {"shift_id": db.cash_movement(body.cashier, body.movement_type, body.amount, body.note)}
@@ -772,7 +782,7 @@ def shifts(limit: int = 200, user=Depends(current_user)):
 
 
 @app.post("/returns")
-def post_return(body: ReturnBody, user=Depends(admin_user)):
+def post_return(body: ReturnBody, user=Depends(manager_user)):
     try:
         rid, refund = db.process_return(body.sale_item_id, body.quantity, body.restock, user["username"], body.reason, body.refund_method)
         return {"return_id": rid, "refund": refund}
@@ -781,13 +791,13 @@ def post_return(body: ReturnBody, user=Depends(admin_user)):
 
 
 @app.get("/returns")
-def returns(limit: int = 200, user=Depends(admin_user)):
+def returns(limit: int = 200, user=Depends(manager_user)):
     return [dict(r) for r in db.list_returns(limit)]
 
 
 @app.get("/returns/quote")
 def return_quote(sale_item_id: int, quantity: float, user=Depends(current_user)):
-    scope = None if user["role"] == "admin" else user["username"]
+    scope = None if user["role"] in MANAGER_ROLES else user["username"]
     try:
         return db.quote_return(sale_item_id, quantity, cashier_scope=scope)
     except ValueError as exc:

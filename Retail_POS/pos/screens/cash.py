@@ -67,7 +67,7 @@ class CashScreen:
             else:
                 self.cash_status.setText(self.t("No open shift for this user. Open a shift and enter the starting cash float before selling."))
             rows = db.list_cash_shifts()
-            if not self.is_admin(): rows = [r for r in rows if r["cashier"] == self.current_user["username"]]
+            if not self.is_manager(): rows = [r for r in rows if r["cashier"] == self.current_user["username"]]
             self._fill_table(self.shift_table, rows, lambda r: [r["id"], r["cashier"], r["opened_at"], money(r["opening_cash"]), money(r["counted_cash"] or 0), money(r["variance"] or 0), r["status"]])
         except Exception as exc:
             self.cash_status.setText(f"Cash register unavailable: {exc}")
