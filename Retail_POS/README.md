@@ -308,6 +308,7 @@ Health check: `http://127.0.0.1:8000/health` from the host PC.
 - `run_tests.bat` installs everything into `.venv`, runs the automated tests and a Qt screen check, and writes the results to `test_results.txt`. It uses temporary data, never the store database.
 - `run_qt_check.bat` reruns only the Qt screen check (results in `qt_results.txt`).
 - `run_pos_test.bat` opens the POS with a separate database in `test_data\`, so you can try things without touching real store data.
+- `RetailPOS.exe --self-test report.txt` checks that an installed copy works: it opens the program invisibly on a throwaway database, makes a sale, renders a receipt and a barcode label, checks the camera and printer libraries, and writes the results to `report.txt`. Store data is never touched. Every Windows release runs this check before the download is published.
 
 ## Build a Windows executable
 

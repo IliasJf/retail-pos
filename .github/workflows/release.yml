@@ -26,6 +26,14 @@ jobs:
         run: python -m pytest -q tests
       - name: Build RetailPOS.exe
         run: pyinstaller --noconfirm --windowed --name RetailPOS --collect-all cv2 --collect-all barcode main.py
+      - name: Check the built app really starts (self-test)
+        shell: pwsh
+        run: |
+          $report = Join-Path (Get-Location) "selftest.txt"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process -FilePath "dist/RetailPOS/RetailPOS.exe" -ArgumentList "--self-test", "`"$report`"" -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report } else { Write-Host "No self-test report was written." }
+          if ($p.ExitCode -ne 0) { Write-Error "RetailPOS.exe self-test failed (exit $($p.ExitCode))"; exit 1 }
       - name: Package
         shell: pwsh
         run: |

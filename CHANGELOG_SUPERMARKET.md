@@ -2,6 +2,11 @@
 
 ## Delivered modules
 
+### Self-test for the Windows download (December 2026)
+- `RetailPOS.exe --self-test report.txt` opens the program invisibly on a throwaway database, makes a sale, renders a receipt and a barcode label, and checks the camera, image and printer libraries.
+- The Windows release build runs it on the finished `.exe`, so a download that cannot start is never published.
+- 83 automated tests and 35 Qt screen checks pass.
+
 ### Spend loyalty points (December 2026)
 - Customers can pay part of a sale with their points; the value of one point is a setting.
 - Points work like a payment: tax and sales totals are unchanged, the cash shift counts only the cash part, and the Z report shows a "Loyalty points" line.
