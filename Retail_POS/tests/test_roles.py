@@ -37,12 +37,14 @@ class SupervisorAccountTests(RoleDatabase):
 
     def test_older_database_is_upgraded_to_accept_supervisors(self):
         old = Path(self.tmp.name) / "old.db"
-        with sqlite3.connect(old) as conn:
+        conn = sqlite3.connect(old)  # closed explicitly: Windows cannot delete a file that is still open
+        with conn:
             conn.execute("""CREATE TABLE users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT 'cashier' CHECK(role IN ('admin','cashier')),
                 active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
             conn.execute("INSERT INTO users(username,password_hash,role) VALUES('ali','x$y','cashier')")
+        conn.close()
         with patch.object(db, "DB_PATH", old):
             db.initialize()
             db.create_user("sara", "supervisor1", "supervisor")
