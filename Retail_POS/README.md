@@ -116,7 +116,7 @@ The first sign-in asks you to choose a new password before the app opens; the de
 
 - Any user can change their own password from **Settings → Change my password**.
 - When an administrator resets someone's password, that user must choose a new one at their next sign-in.
-- After 5 wrong passwords, an account is locked for 5 minutes. This also applies to administrator approvals entered at a register.
+- After 5 wrong passwords, an account is locked for 5 minutes. This also applies to administrator approvals entered at a register. The lock is saved in the database, so restarting the app or the server does not clear it; an administrator who resets the user's password lifts it at once.
 - In multi-computer mode, sessions end after 8 hours without activity or 24 hours in total. Disabling a user or resetting their password signs them out of every register immediately.
 
 ### Tax (TVA) and currency

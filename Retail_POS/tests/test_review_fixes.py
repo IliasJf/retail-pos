@@ -88,6 +88,28 @@ class LoginLockoutTests(FreshDatabase):
                 db.verify_login("admin", "nope")
             self.assertIsNotNone(db.verify_login("admin", "admin123"))
 
+    def test_lock_survives_a_restart(self):
+        for _ in range(5):
+            db.verify_login("admin", "wrong-password")
+        # A new process has none of this process's memory: it only sees the database.
+        script = ("import sys; from pathlib import Path; from pos import database as db; db.DB_PATH = Path(sys.argv[1])\n"
+                  "try:\n    db.verify_login('admin', 'admin123'); print('open')\n"
+                  "except ValueError as exc:\n    print('locked' if 'Too many failed' in str(exc) else exc)")
+        result = subprocess.run([sys.executable, "-c", script, str(db.DB_PATH)], cwd=ROOT,
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.stdout.strip(), "locked", result.stderr)
+
+    def test_admin_password_reset_lifts_the_lock(self):
+        user_id = db.create_user("cashier1", "password123", "cashier")
+        for _ in range(5):
+            db.verify_login("Cashier1", "nope")
+        with self.assertRaisesRegex(ValueError, "Too many failed"):
+            db.verify_login("cashier1", "password123")
+        if user_id is None:
+            user_id = next(row["id"] for row in db.list_users() if row["username"] == "cashier1")
+        db.reset_user_password(user_id, "temporary99")
+        self.assertIsNotNone(db.verify_login("cashier1", "temporary99"))
+
     def test_supervisor_approval_is_also_rate_limited(self):
         db.create_user("cashier1", "password123", "cashier")
         pid = db.save_product(None, "lock-1", "Tea", "", 1, 5, 10, None, "admin")

@@ -2,6 +2,11 @@
 
 ## Delivered modules
 
+### Sign-in lock survives a restart (December 2026)
+- Failed sign-ins are saved in the database, so restarting the app or the central server no longer clears a lock.
+- Resetting a user's password (Users page) lifts their lock right away.
+- 85 automated tests and 35 Qt screen checks pass.
+
 ### Self-test for the Windows download (December 2026)
 - `RetailPOS.exe --self-test report.txt` opens the program invisibly on a throwaway database, makes a sale, renders a receipt and a barcode label, and checks the camera, image and printer libraries.
 - The Windows release build runs it on the finished `.exe`, so a download that cannot start is never published.

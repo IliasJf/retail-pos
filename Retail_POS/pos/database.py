@@ -324,6 +324,11 @@ def initialize():
                 if name not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
         _allow_supervisor_role(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS login_failures (
+            account TEXT PRIMARY KEY,
+            failures INTEGER NOT NULL DEFAULT 0,
+            locked_until REAL NOT NULL DEFAULT 0
+        )""")
         conn.execute("UPDATE products SET updated_at=CURRENT_TIMESTAMP WHERE updated_at IS NULL")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_products_scale_code ON products(scale_code) WHERE scale_code IS NOT NULL AND scale_code <> ''")
         # Preserve existing on-hand inventory as an opening lot so new FEFO sales work after upgrade.
@@ -353,9 +358,8 @@ PAYMENT_METHODS = ("Cash", "Card", "Other")
 MIN_PASSWORD_LENGTH = 8
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 5 * 60
-_lockout_clock = time.monotonic
-_login_failures = {}
-_login_failures_lock = threading.Lock()
+# Wall-clock time, stored in the database, so a lock survives a restart of the app or the server.
+_lockout_clock = time.time
 
 
 def _hash_password(password):
@@ -399,29 +403,37 @@ def _insert_user(conn, username, password, role, must_change=False):
                  (username.strip(), _hash_password(password), role, 1 if must_change else 0))
 
 
-def reset_login_failures():
-    with _login_failures_lock:
-        _login_failures.clear()
-
-
-def _check_login_lock(key):
-    with _login_failures_lock:
-        entry = _login_failures.get(key)
-        if entry and entry["locked_until"] > _lockout_clock():
-            minutes = max(1, round((entry["locked_until"] - _lockout_clock()) / 60))
-            raise ValueError(f"Too many failed sign-in attempts for this account. Try again in {minutes} minute(s).")
-
-
-def _record_login_result(key, success):
-    with _login_failures_lock:
-        if success:
-            _login_failures.pop(key, None)
+def reset_login_failures(username=None):
+    """Forget failed sign-ins: for one account (after an admin resets its password), or all of them."""
+    if network.enabled() or not Path(DB_PATH).exists():
+        return
+    with connect() as conn:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='login_failures'").fetchone():
             return
-        entry = _login_failures.setdefault(key, {"count": 0, "locked_until": 0.0})
-        entry["count"] += 1
-        if entry["count"] >= LOGIN_MAX_FAILURES:
-            entry["count"] = 0
-            entry["locked_until"] = _lockout_clock() + LOGIN_LOCK_SECONDS
+        if username is None:
+            conn.execute("DELETE FROM login_failures")
+        else:
+            conn.execute("DELETE FROM login_failures WHERE account=?", (username.strip().casefold(),))
+
+
+def _check_login_lock(conn, key):
+    row = conn.execute("SELECT locked_until FROM login_failures WHERE account=?", (key,)).fetchone()
+    now = _lockout_clock()
+    if row and row["locked_until"] > now:
+        minutes = max(1, round((row["locked_until"] - now) / 60))
+        raise ValueError(f"Too many failed sign-in attempts for this account. Try again in {minutes} minute(s).")
+
+
+def _record_login_result(conn, key, success):
+    if success:
+        conn.execute("DELETE FROM login_failures WHERE account=?", (key,))
+        return
+    conn.execute("""INSERT INTO login_failures(account,failures) VALUES(?,1)
+                    ON CONFLICT(account) DO UPDATE SET failures=failures+1""", (key,))
+    failures = conn.execute("SELECT failures FROM login_failures WHERE account=?", (key,)).fetchone()["failures"]
+    if failures >= LOGIN_MAX_FAILURES:
+        conn.execute("UPDATE login_failures SET failures=0, locked_until=? WHERE account=?",
+                     (_lockout_clock() + LOGIN_LOCK_SECONDS, key))
 
 
 def verify_login(username, password):
@@ -431,12 +443,13 @@ def verify_login(username, password):
         network.set_token(payload.get("token"))
         return payload.get("user")
     key = username.strip().casefold()
-    _check_login_lock(key)
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")  # two tills guessing at once still count every attempt
+        _check_login_lock(conn, key)
         row = conn.execute("SELECT id,username,password_hash,role,must_change_password FROM users WHERE username=? AND active=1",
                            (username.strip(),)).fetchone()
-    success = bool(row) and _password_matches(row["password_hash"], password)
-    _record_login_result(key, success)
+        success = bool(row) and _password_matches(row["password_hash"], password)
+        _record_login_result(conn, key, success)
     if not success:
         return None
     return {"id": row["id"], "username": row["username"], "role": row["role"],
@@ -518,6 +531,9 @@ def reset_user_password(user_id, password):
     with connect() as conn:
         # The administrator knows this temporary password, so the user must replace it at next sign-in.
         conn.execute("UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?", (_hash_password(password), user_id))
+        row = conn.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()
+        if row:  # a new password from the administrator also lifts a sign-in lock
+            conn.execute("DELETE FROM login_failures WHERE account=?", (row["username"].casefold(),))
 
 
 def get_setting(key, default=""):
