@@ -9,6 +9,7 @@ Point-of-sale and store management for small shops and supermarkets, built with 
 - Barcode and weighing-scale checkout with keyboard shortcuts, product search and quick cash buttons
 - TVA per product (prices include tax), receipts with ICE and tax breakdown, configurable currency (MAD/DH, USD, EUR…)
 - Stock, batches and expiry (FEFO), stocktaking, purchases, suppliers, promotions and coupons
+- Customer loyalty points that customers earn and spend at the register
 - Three roles: cashier, supervisor and administrator, with approvals for price changes and refunds ([who can do what](Retail_POS/README.md#user-roles))
 - Cash shifts, returns, Z report, backups
 - English, French and Arabic (right-to-left)

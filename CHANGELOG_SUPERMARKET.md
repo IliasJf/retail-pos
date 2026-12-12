@@ -2,6 +2,12 @@
 
 ## Delivered modules
 
+### Spend loyalty points (December 2026)
+- Customers can pay part of a sale with their points; the value of one point is a setting.
+- Points work like a payment: tax and sales totals are unchanged, the cash shift counts only the cash part, and the Z report shows a "Loyalty points" line.
+- Points are earned only on the part paid in money; refunds give points back for the share paid with points.
+- 82 automated tests and 35 Qt screen checks pass.
+
 ### Supervisor role (December 2026)
 - New **Supervisor** role between cashier and administrator: sells, approves cashier price changes and refunds, changes prices and processes returns directly, sees all receipts and sales reports, and runs the Z report and day close.
 - Products, prices, stock, users, settings and backups stay administrator-only; a supervisor can open shifts and move cash only on their own drawer.

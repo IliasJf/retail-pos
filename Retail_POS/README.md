@@ -13,7 +13,7 @@ The desktop interface uses a shared light theme across checkout, management scre
 - Product promotions with date ranges, percentage discounts, fixed-price bundles, optional coupon codes, and registered-customer eligibility.
 - Administrator-only checkout price overrides, recorded on the sale line and receipt.
 - Cashier price overrides with in-person administrator approval, a reason, and a record in Activity and the Z report.
-- Customer records and loyalty points (one point per whole USD of a sale; points are accumulated, not yet redeemed).
+- Customer records and loyalty points: customers earn one point per whole amount paid and can spend points at the register (see [Loyalty points](#loyalty-points)).
 - Supplier records with outstanding balance calculation.
 - Purchase receiving: scan/select existing products, enter quantity and unit cost, receive stock, update product cost and record amount paid to supplier.
 - Supplier payments against outstanding balances.
@@ -173,6 +173,15 @@ Admins can enable/disable this in Settings and configure the prefix map, for exa
 7. At checkout, scanning a package barcode adds the converted number of base units. An eligible product promotion applies to those base units.
 
 Package barcodes must be unique. Remove package conversions before changing a product's base unit. Count and approve stocktakes during a quiet period where possible; the application still checks for post-count stock movement before applying adjustments.
+
+### Loyalty points
+
+1. In **Settings**, set **Value of 1 loyalty point** (default 0.01, so 100 points = 1.00 DH or $1). Customers earn 1 point for every whole amount they pay in money.
+2. At the register, choose the registered customer, scan the products, then click **Pay with points**. The POS suggests the most points the customer can use for this sale; change the number if they want to keep some.
+3. The points pay part of the total, like a payment method. The rest is paid in cash, card or other, and the change is calculated on that rest.
+4. The customer earns new points only on the part paid in money. The receipt shows the points used and their value.
+5. The cash shift counts only the cash part, and the Z report lists **Loyalty points** as its own line in the payment breakdown, so the drawer still balances.
+6. A refund gives back points for the share of the sale that was paid with points, and money for the rest. A partial return is split the same way.
 
 ### Promotions and price overrides
 

@@ -129,9 +129,19 @@ class CheckoutScreen:
         self.customer_label.setObjectName("fieldLabel")
         self.customer_combo = QComboBox()
         self.customer_combo.addItem(self.t("Walk-in customer"), None)
-        self.customer_combo.currentIndexChanged.connect(self.refresh_cart)
+        self.customer_combo.currentIndexChanged.connect(self.customer_changed)
         summary.addWidget(self.customer_label)
         summary.addWidget(self.customer_combo)
+        self.points_button = self._tt(QPushButton(), "Pay with points")
+        self.points_button.setObjectName("secondary")
+        self.points_button.clicked.connect(self.use_points)
+        self.points_button.setVisible(False)
+        summary.addWidget(self.points_button)
+        self.points_status = QLabel()
+        self.points_status.setObjectName("changeAmount")
+        self.points_status.setWordWrap(True)
+        self.points_status.setVisible(False)
+        summary.addWidget(self.points_status)
         self.payment_label = QLabel()
         self.payment_label.setObjectName("fieldLabel")
         self.payment_combo = QComboBox()
@@ -235,7 +245,51 @@ class CheckoutScreen:
 
     def set_exact_cash(self):
         if self.checkout_quote:
-            self.set_cash_received(self.checkout_quote["total"])
+            self.set_cash_received(self.amount_due())
+
+    # --- Loyalty points --------------------------------------------------------
+    def points_value(self):
+        return round(getattr(self, "points_to_redeem", 0) * getattr(self, "points_rate", 0), 2)
+
+    def amount_due(self):
+        """What the customer still pays in money after any loyalty points."""
+        total = self.checkout_quote["total"] if self.checkout_quote else 0
+        return round(max(0.0, total - self.points_value()), 2)
+
+    def customer_changed(self):
+        self.points_to_redeem = 0
+        self.refresh_cart()
+
+    def use_points(self):
+        customer_id = self.customer_combo.currentData()
+        if customer_id is None or not self.checkout_quote:
+            return
+        try:
+            quote = db.loyalty_quote(customer_id, self.checkout_quote["total"])
+        except Exception as exc:
+            self.show_scan_error(str(exc)); return
+        if quote["max_points"] <= 0:
+            self.show_scan_error(self.t("This customer has no points to spend yet.")); return
+        label = (f"{self.t('Points to spend')} ({quote['points']} {self.t('available')}, "
+                 f"1 = {money(quote['point_value'])})")
+        points, ok = QInputDialog.getInt(self, self.t("Pay with points"), label, quote["max_points"], 0, quote["max_points"], 10)
+        if ok:
+            self.points_to_redeem = points
+            self.points_rate = quote["point_value"]
+            self.refresh_cart()
+        self.scan_input.setFocus()
+
+    def update_points_display(self):
+        customer_id = self.customer_combo.currentData()
+        show = customer_id is not None and bool(self.cart)
+        self.points_button.setVisible(show)
+        if not show or not self.checkout_quote or self.points_value() > self.checkout_quote["total"] + 1e-9:
+            self.points_to_redeem = 0
+        points = getattr(self, "points_to_redeem", 0)
+        self.points_status.setVisible(points > 0)
+        if points:
+            self.points_status.setText(f"{self.t('Paid with points')}: {points} = {money(self.points_value())} · "
+                                       f"{self.t('Amount due')}: {money(self.amount_due())}")
 
     def clear_scan_input(self):
         self.scan_input.clear()
@@ -513,6 +567,7 @@ class CheckoutScreen:
                 self.cart_table.setCellWidget(i, 6, controls)
         total = self.checkout_quote["total"] if self.checkout_quote else 0
         self.total_label.setText("—" if self.cart and not self.checkout_quote else money(total))
+        self.update_points_display()
         tax_total = self.checkout_quote.get("tax_total", 0) if self.checkout_quote else 0
         self.tax_total_label.setText(f"{self.t('incl_tax')} {money(tax_total)}" if tax_total else "")
         self.update_change()
@@ -535,10 +590,10 @@ class CheckoutScreen:
 
     def update_change(self):
         if not hasattr(self, "change_label"): return
-        total = self.checkout_quote["total"] if self.checkout_quote else 0
+        due = self.amount_due()
         if self.payment_combo.currentData() == "Cash":
             self.cash_received.setEnabled(True)
-            change = max(0, self.cash_received.value() - total) if self.checkout_quote else 0
+            change = max(0, self.cash_received.value() - due) if self.checkout_quote else 0
             self.change_label.setText(f"{self.t('change')}: {money(change)}")
         else:
             self.cash_received.setEnabled(False); self.change_label.setText(f"{self.t('change')}: {money(0)}")
@@ -610,6 +665,7 @@ class CheckoutScreen:
         self.coupon_input.clear()
         self.cash_received.setValue(0)
         self.customer_combo.setCurrentIndex(0)
+        self.points_to_redeem = 0
 
 
     def complete_sale(self):
@@ -619,9 +675,11 @@ class CheckoutScreen:
             self.refresh_cart()
             return
         method = self.payment_combo.currentData() or "Cash"
-        total = self.checkout_quote["total"] if self.checkout_quote else 0
-        tendered = self.cash_received.value() if method == "Cash" else total
-        if method == "Cash" and tendered + 1e-9 < total:
+        due = self.amount_due()
+        points = getattr(self, "points_to_redeem", 0)
+        points_paid = self.points_value()
+        tendered = self.cash_received.value() if method == "Cash" else due
+        if method == "Cash" and tendered + 1e-9 < due:
             QMessageBox.warning(self, self.t("app"), self.t("insufficient_cash")); return
         cart_copy = [dict(x) for x in self.cart]
         try:
@@ -630,13 +688,14 @@ class CheckoutScreen:
             expected_lines = [line["line_total"] for line in quoted_lines]
             sale_id, total, change = db.create_sale(cart_copy, method, self.current_user["username"], tendered,
                                                    customer_id, self.applied_coupon, expected_lines, require_shift=True,
-                                                   held_sale_id=self.current_held_id, held_revision=self.current_held_revision)
+                                                   held_sale_id=self.current_held_id, held_revision=self.current_held_revision,
+                                                   points_redeemed=points)
         except Exception as exc:
             self.refresh_cart()
             QMessageBox.warning(self, self.t("app"), str(exc))
             return
         receipt_items = [{**item, **quote} for item, quote in zip(cart_copy, quoted_lines)]
-        receipt = self.build_receipt(sale_id, receipt_items, total, method, tendered, change)
+        receipt = self.build_receipt(sale_id, receipt_items, total, method, tendered, change, points, points_paid)
         self.clear_checkout()
         self.refresh_all()
         notes = []
@@ -659,13 +718,14 @@ class CheckoutScreen:
             self.show_scan_error(" ".join(notes))
         self.scan_input.setFocus()
 
-    def build_receipt(self, sale_id, items, total, method, tendered, change):
+    def build_receipt(self, sale_id, items, total, method, tendered, change, points=0, points_paid=0.0):
         sale = {
             "id": sale_id, "receipt_store": db.get_setting("store_name", "Retail POS"),
             "receipt_address": db.get_setting("store_address", ""), "receipt_tax_id": db.get_setting("tax_id", ""),
             "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "cashier": self.current_user["username"], "payment_method": method,
             "total": total, "amount_tendered": tendered, "change_due": change,
+            "points_redeemed": points, "points_value": points_paid,
         }
         receipt_items = [{
             "product_name": item["name"], "quantity": item["qty"],

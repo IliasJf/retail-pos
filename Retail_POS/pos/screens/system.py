@@ -125,6 +125,9 @@ class SystemScreens:
         form.addRow(self.currency_after_checkbox)
         form.addRow(self._tt(QLabel(), "Default tax rate for new products (%)"), self.default_tax_input)
         form.addRow(self._tt(QLabel(), "Quick cash buttons"), self.quick_cash_input)
+        self.point_value_input = QDoubleSpinBox(); self.point_value_input.setRange(0.001, 1000); self.point_value_input.setDecimals(3)
+        self._tt(self.point_value_input, "Customers earn 1 point per whole amount paid; this is what 1 point is worth when they spend it.", "setToolTip")
+        form.addRow(self._tt(QLabel(), "Value of 1 loyalty point"), self.point_value_input)
         form.addRow(self._tt(QLabel(), "Central server URL (optional)"), self.server_url_input)
         connection_help = self._tt(QLabel(), "Leave blank for this PC's local database. Set the host URL on cashier PCs and restart.")
         connection_help.setWordWrap(True)
@@ -212,6 +215,9 @@ class SystemScreens:
             if not 0 <= default_tax < 100:
                 raise ValueError
             quick_cash = parse_quick_cash(self.quick_cash_input.text())
+            point_value = round(self.point_value_input.value(), 3)
+            if point_value <= 0:
+                raise ValueError
         except ValueError:
             QMessageBox.warning(self, self.t("app"), self.t("Enter a default tax rate from 0 to 99 and quick cash amounts like 20,50,100.")); return
         db.set_setting("store_address", self.store_address_input.text().strip())
@@ -221,6 +227,7 @@ class SystemScreens:
         db.set_setting("currency_symbol_after", "1" if self.currency_after_checkbox.isChecked() else "0")
         db.set_setting("default_tax_rate", f"{default_tax:g}")
         db.set_setting("quick_cash", ",".join(f"{amount:g}" for amount in quick_cash))
+        db.set_setting("loyalty_point_value", f"{point_value:g}")
         self.apply_currency()
         self.build_quick_cash_buttons()
         self.apply_currency_to_cash_box()

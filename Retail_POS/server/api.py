@@ -71,6 +71,7 @@ class SaleBody(CheckoutBody):
     expected_lines: Optional[list[float]] = None
     held_sale_id: Optional[str] = None
     held_revision: Optional[int] = None
+    points_redeemed: int = Field(default=0, ge=0)
 
 class HeldSaleBody(BaseModel):
     cart: list[dict]
@@ -471,9 +472,18 @@ def post_sale(body: SaleBody, user=Depends(current_user)):
             body.cart, body.payment_method, body.cashier, body.amount_tendered, body.customer_id,
             body.coupon, body.expected_lines, require_shift=True,
             held_sale_id=body.held_sale_id, held_revision=body.held_revision,
+            points_redeemed=body.points_redeemed,
         )
         return {"sale_id": sale_id, "total": total, "change_due": change}
     except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/loyalty/quote")
+def loyalty_quote(customer_id: int, total: float, user=Depends(current_user)):
+    try:
+        return db.loyalty_quote(customer_id, total)
+    except ValueError as exc:
         raise HTTPException(400, str(exc))
 
 

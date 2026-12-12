@@ -12,6 +12,14 @@ EN = {
 }
 
 FR = {
+    'Pay with points': 'Payer avec des points',
+    'Points to spend': 'Points à utiliser',
+    'available': 'disponibles',
+    'Paid with points': 'Payé en points',
+    'Amount due': 'Reste à payer',
+    'This customer has no points to spend yet.': "Ce client n'a pas encore de points à utiliser.",
+    'Value of 1 loyalty point': "Valeur d'un point de fidélité",
+    'Customers earn 1 point per whole amount paid; this is what 1 point is worth when they spend it.': "Les clients gagnent 1 point par unité payée ; voici la valeur d'un point quand ils l'utilisent.",
     'supervisor_role': 'Superviseur',
     'manager_only': 'Action réservée aux administrateurs et aux superviseurs.',
     'Request refund': 'Demander un remboursement',
@@ -316,6 +324,14 @@ FR = {
 }
 
 AR = {
+    'Pay with points': 'الدفع بالنقاط',
+    'Points to spend': 'النقاط المستعملة',
+    'available': 'متاحة',
+    'Paid with points': 'مدفوع بالنقاط',
+    'Amount due': 'المبلغ المتبقي',
+    'This customer has no points to spend yet.': 'ليس لدى هذا الزبون نقاط بعد.',
+    'Value of 1 loyalty point': 'قيمة نقطة الولاء الواحدة',
+    'Customers earn 1 point per whole amount paid; this is what 1 point is worth when they spend it.': 'يكسب الزبون نقطة عن كل وحدة مدفوعة؛ هذه قيمة النقطة عند استعمالها.',
     'supervisor_role': 'مشرف',
     'manager_only': 'هذه العملية متاحة للمدير والمشرف فقط.',
     'Request refund': 'طلب استرداد',

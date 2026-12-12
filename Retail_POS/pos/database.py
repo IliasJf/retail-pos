@@ -310,9 +310,9 @@ def initialize():
         # Add columns when upgrading an earlier project database.
         migrations = {
             "products": {"tax_rate": "REAL NOT NULL DEFAULT 0", "base_unit": "TEXT NOT NULL DEFAULT 'piece'", "cost_price": "REAL NOT NULL DEFAULT 0", "image_path": "TEXT", "active": "INTEGER NOT NULL DEFAULT 1", "updated_at": "TEXT", "scale_code": "TEXT"},
-            "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "REAL NOT NULL DEFAULT 0", "change_due": "REAL NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''", "tax_total": "REAL NOT NULL DEFAULT 0", "receipt_tax_id": "TEXT NOT NULL DEFAULT ''", "receipt_address": "TEXT NOT NULL DEFAULT ''"},
+            "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "REAL NOT NULL DEFAULT 0", "change_due": "REAL NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''", "tax_total": "REAL NOT NULL DEFAULT 0", "receipt_tax_id": "TEXT NOT NULL DEFAULT ''", "receipt_address": "TEXT NOT NULL DEFAULT ''", "points_redeemed": "INTEGER NOT NULL DEFAULT 0", "points_value": "REAL NOT NULL DEFAULT 0"},
             "sale_items": {"cost_price": "REAL NOT NULL DEFAULT 0", "price_adjustment": "TEXT NOT NULL DEFAULT ''", "receipt_unit": "TEXT NOT NULL DEFAULT ''", "tax_rate": "REAL NOT NULL DEFAULT 0", "tax_amount": "REAL NOT NULL DEFAULT 0"},
-            "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''"},
+            "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''", "points_restored": "INTEGER NOT NULL DEFAULT 0", "points_refund_value": "REAL NOT NULL DEFAULT 0"},
             "purchases": {"paid_amount": "REAL NOT NULL DEFAULT 0"},
             "stock_movements": {"username": "TEXT DEFAULT ''"},
             "users": {"must_change_password": "INTEGER NOT NULL DEFAULT 0"},
@@ -333,7 +333,7 @@ def initialize():
                         (SELECT 1 FROM product_batches b WHERE b.product_id=p.id)""")
         defaults = {"store_name": "Retail POS", "currency": "USD", "language": "en", "low_stock_threshold": "5", "auto_backup_enabled": "1", "scale_barcode_enabled": "1", "scale_barcode_prefixes": "20=weight,21=price",
                     "currency_symbol": "$", "currency_symbol_after": "0", "default_tax_rate": "0", "tax_id": "", "store_address": "",
-                    "quick_cash": "10,20,50,100"}
+                    "quick_cash": "10,20,50,100", "loyalty_point_value": "0.01"}
         for key, value in defaults.items():
             conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", (key, value))
         if not conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
@@ -969,9 +969,66 @@ def resume_held_sale(hold_id, cashier):
         return {**payload, "id": hold_id, "revision": row["revision"], "cart": restored}
 
 
-def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=None, coupon="", expected_lines=None, require_shift=False, held_sale_id=None, held_revision=None):
+def _point_value(conn):
+    row = conn.execute("SELECT value FROM settings WHERE key='loyalty_point_value'").fetchone()
+    try:
+        value = float(row[0]) if row else 0.01
+    except (TypeError, ValueError):
+        value = 0.01
+    return value if isfinite(value) and value > 0 else 0.01
+
+
+def loyalty_quote(customer_id, total):
+    """How many of a customer's points can pay for a sale of `total`."""
     if network.enabled():
-        result = network.request("POST", "/sales", json_data={"cart": cart, "payment_method": payment_method, "cashier": cashier, "amount_tendered": amount_tendered, "customer_id": customer_id, "coupon": coupon, "expected_lines": expected_lines, "held_sale_id": held_sale_id, "held_revision": held_revision})
+        return network.request("GET", "/loyalty/quote", params={"customer_id": int(customer_id), "total": float(total)})
+    with connect() as conn:
+        row = conn.execute("SELECT points FROM customers WHERE id=?", (int(customer_id),)).fetchone()
+        if not row:
+            raise ValueError("Selected customer was not found.")
+        rate = _point_value(conn)
+    points = int(row["points"])
+    max_points = max(0, min(points, int((to_decimal(total) / to_decimal(rate)).to_integral_value(rounding="ROUND_FLOOR"))))
+    return {"points": points, "point_value": rate, "max_points": max_points,
+            "max_value": round_money(to_decimal(max_points) * to_decimal(rate))}
+
+
+def _redeem_points(conn, customer_id, points, total):
+    """Validate points spent on a sale; returns (points, money value)."""
+    points = int(points or 0)
+    if points < 0:
+        raise ValueError("Points to spend cannot be negative.")
+    if not points:
+        return 0, 0.0
+    if customer_id is None:
+        raise ValueError("Select a registered customer to pay with loyalty points.")
+    row = conn.execute("SELECT points FROM customers WHERE id=?", (customer_id,)).fetchone()
+    if not row:
+        raise ValueError("Selected customer was not found.")
+    if points > int(row["points"]):
+        raise ValueError(f"This customer only has {int(row['points'])} points.")
+    value = round_money(to_decimal(points) * to_decimal(_point_value(conn)))
+    if value > total + 1e-9:
+        raise ValueError("Those points are worth more than the sale total. Use fewer points.")
+    return points, value
+
+
+def _split_refund(conn, sale_id, gross):
+    """Split a refund between money and the loyalty points that paid for part of the sale.
+    Returns (money refund, points given back, money value of those points)."""
+    sale = conn.execute("SELECT total, points_redeemed, points_value FROM sales WHERE id=?", (sale_id,)).fetchone()
+    if not sale or not sale["points_value"] or not sale["total"]:
+        return gross, 0, 0.0
+    points_part = round_money(to_decimal(gross) * to_decimal(sale["points_value"]) / to_decimal(sale["total"]))
+    rate = to_decimal(sale["points_value"]) / to_decimal(sale["points_redeemed"])
+    points_back = int((to_decimal(points_part) / rate).to_integral_value(rounding="ROUND_HALF_UP"))
+    return round_money(to_decimal(gross) - to_decimal(points_part)), points_back, points_part
+
+
+def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=None, coupon="", expected_lines=None, require_shift=False, held_sale_id=None, held_revision=None, points_redeemed=0):
+    """points_redeemed: loyalty points the customer spends; they pay part of the total, like a tender."""
+    if network.enabled():
+        result = network.request("POST", "/sales", json_data={"cart": cart, "payment_method": payment_method, "cashier": cashier, "amount_tendered": amount_tendered, "customer_id": customer_id, "coupon": coupon, "expected_lines": expected_lines, "held_sale_id": held_sale_id, "held_revision": held_revision, "points_redeemed": int(points_redeemed or 0)})
         return int(result["sale_id"]), float(result["total"]), float(result["change_due"])
     if not cart:
         raise ValueError("The cart is empty.")
@@ -999,14 +1056,17 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
             raise ValueError("Refresh checkout pricing before completing a sale with a price adjustment.")
         if expected_lines is not None and expected_lines != [line["line_total"] for line in normalized]:
             raise ValueError("Checkout pricing changed. Review the updated totals and try again.")
-        change_due = max(0.0, round_money(to_decimal(amount_tendered) - to_decimal(total))) if payment_method == "Cash" else 0.0
-        if payment_method == "Cash" and amount_tendered + 1e-9 < total:
-            raise ValueError("Cash received is less than the sale total.")
+        points_redeemed, points_value = _redeem_points(conn, customer_id, points_redeemed, total)
+        due = round_money(to_decimal(total) - to_decimal(points_value))
+        change_due = max(0.0, round_money(to_decimal(amount_tendered) - to_decimal(due))) if payment_method == "Cash" else 0.0
+        if payment_method == "Cash" and amount_tendered + 1e-9 < due:
+            raise ValueError("Cash received is less than the amount due." if points_redeemed else "Cash received is less than the sale total.")
         settings = dict(conn.execute("SELECT key,value FROM settings WHERE key IN ('store_name','currency','tax_id','store_address')").fetchall())
         cur = conn.execute("""INSERT INTO sales(total,payment_method,currency,cashier,amount_tendered,change_due,customer_id,shift_id,created_at,
-                                  receipt_store,tax_total,receipt_tax_id,receipt_address) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                  receipt_store,tax_total,receipt_tax_id,receipt_address,points_redeemed,points_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                            (total, payment_method, settings.get("currency") or "USD", cashier, amount_tendered, change_due, customer_id, shift_id, timestamp,
-                            settings.get("store_name") or "Retail POS", quote["tax_total"], settings.get("tax_id", ""), settings.get("store_address", "")))
+                            settings.get("store_name") or "Retail POS", quote["tax_total"], settings.get("tax_id", ""), settings.get("store_address", ""),
+                            points_redeemed, points_value))
         sale_id = cur.lastrowid
         if held_sale_id is not None:
             conn.execute("UPDATE held_sales SET sale_id=? WHERE id=?", (sale_id,held_sale_id))
@@ -1029,7 +1089,8 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
             conn.execute("INSERT INTO activity_log(username,action,details,created_at) VALUES(?,?,?,?)",
                          (cashier, "PRICE_OVERRIDE_APPROVED", details, timestamp))
         if customer_id:
-            conn.execute("UPDATE customers SET points=points+? WHERE id=?", (int(total), customer_id))
+            # Points are earned only on the part paid in money.
+            conn.execute("UPDATE customers SET points=points-?+? WHERE id=?", (points_redeemed, int(due), customer_id))
         conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (cashier, "SALE", f"Sale #{sale_id}; total ${total:.2f}"))
         return sale_id, total, change_due
 
@@ -1109,7 +1170,7 @@ def admin_dashboard_data(low_stock_threshold=5):
     with connect() as conn:
         sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
         transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
-        refunds = conn.execute("SELECT COALESCE(SUM(refund_total),0) FROM returns WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        refunds = conn.execute("SELECT COALESCE(SUM(refund_total+points_refund_value),0) FROM returns WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
         cogs = conn.execute("SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE date(s.created_at,'localtime')=date('now','localtime')").fetchone()[0]
         returned_cost = conn.execute("SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ri.restocked=1 AND date(r.created_at,'localtime')=date('now','localtime')").fetchone()[0]
         products = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
@@ -1424,14 +1485,20 @@ def _z_report(conn, business_date, today):
         SELECT method, SUM(sale_count) AS sale_count, ROUND(SUM(sales),2) AS sales,
             SUM(refund_count) AS refund_count, ROUND(SUM(refunds),2) AS refunds
         FROM (
-            SELECT payment_method AS method, COUNT(*) AS sale_count, SUM(total) AS sales,
+            SELECT payment_method AS method, COUNT(*) AS sale_count, SUM(total-points_value) AS sales,
                 0 AS refund_count, 0 AS refunds
             FROM sales WHERE date(created_at,'localtime')=? GROUP BY payment_method
             UNION ALL
             SELECT refund_method, 0, 0, COUNT(*), SUM(refund_total)
             FROM returns WHERE date(created_at,'localtime')=? GROUP BY refund_method
+            UNION ALL
+            SELECT 'Loyalty points', 0, SUM(points_value), 0, 0
+            FROM sales WHERE date(created_at,'localtime')=? AND points_value>0 HAVING COUNT(*)>0
+            UNION ALL
+            SELECT 'Loyalty points', 0, 0, 0, SUM(points_refund_value)
+            FROM returns WHERE date(created_at,'localtime')=? AND points_refund_value>0 HAVING COUNT(*)>0
         ) GROUP BY method ORDER BY method
-    """, (business_date, business_date)).fetchall()
+    """, (business_date, business_date, business_date, business_date)).fetchall()
     movements = dict(conn.execute("""
         SELECT movement_type, ROUND(SUM(amount),2) FROM cash_movements
         WHERE date(created_at,'localtime')=? GROUP BY movement_type
@@ -1576,7 +1643,7 @@ def cash_shift_summary(shift_id):
         shift = conn.execute("SELECT * FROM cash_shifts WHERE id=?", (shift_id,)).fetchone()
         if not shift:
             return None
-        cash_sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift_id,)).fetchone()[0]
+        cash_sales = conn.execute("SELECT COALESCE(SUM(total-points_value),0) FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift_id,)).fetchone()[0]
         cash_in = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_IN'", (shift_id,)).fetchone()[0]
         cash_out = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift_id,)).fetchone()[0]
         cash_refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0) FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift_id,)).fetchone()[0]
@@ -1596,7 +1663,7 @@ def close_cash_shift(cashier, counted_cash):
         shift = conn.execute("SELECT * FROM cash_shifts WHERE cashier=? AND status='OPEN' ORDER BY id DESC LIMIT 1", (cashier,)).fetchone()
         if not shift:
             raise ValueError("No open shift found.")
-        cash_sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift["id"],)).fetchone()[0]
+        cash_sales = conn.execute("SELECT COALESCE(SUM(total-points_value),0) FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift["id"],)).fetchone()[0]
         cash_in = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_IN'", (shift["id"],)).fetchone()[0]
         cash_out = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift["id"],)).fetchone()[0]
         refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0) FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift["id"],)).fetchone()[0]
@@ -1675,7 +1742,7 @@ def _return_amount(conn, sale_item_id, quantity, cashier_scope=None):
     if not item:
         raise ValueError("Sale item not found.")
     already, previously_refunded = conn.execute("""
-        SELECT COALESCE(SUM(ri.quantity),0),COALESCE(SUM(r.refund_total),0)
+        SELECT COALESCE(SUM(ri.quantity),0),COALESCE(SUM(r.refund_total+r.points_refund_value),0)
         FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ri.sale_item_id=?
     """, (sale_item_id,)).fetchone()
     remaining = float(item["quantity"]) - float(already)
@@ -1692,9 +1759,10 @@ def quote_return(sale_item_id, quantity, *, cashier_scope=None):
     with connect() as conn:
         conn.execute("BEGIN")
         _require_open_business_day(conn)
-        item, already, refund = _return_amount(conn, sale_item_id, float(quantity), cashier_scope)
+        item, already, gross = _return_amount(conn, sale_item_id, float(quantity), cashier_scope)
+        refund, points_back, _ = _split_refund(conn, item["original_sale_id"], gross)
         return {"sale_id": item["original_sale_id"], "product_name": item["product_name"],
-                "returned_quantity": already, "refund": refund}
+                "returned_quantity": already, "refund": refund, "points_back": points_back}
 
 
 def process_approved_return(sale_item_id, quantity, restock, cashier, reason, refund_method,
@@ -1735,7 +1803,8 @@ def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_meth
             """, (cashier, approver)).fetchone()[0]
             if valid_roles != 2:
                 raise ValueError("The cashier or approving administrator or supervisor is unavailable.")
-        item, already, refund = _return_amount(conn, sale_item_id, quantity, cashier if approver else None)
+        item, already, gross = _return_amount(conn, sale_item_id, quantity, cashier if approver else None)
+        refund, points_back, points_part = _split_refund(conn, item["original_sale_id"], gross)
         if approver and expected != (refund, already):
             raise ValueError("The refundable quantity or amount changed. Review a fresh refund quote.")
         active = conn.execute("SELECT id FROM cash_shifts WHERE cashier=? AND status='OPEN' ORDER BY id DESC LIMIT 1", (cashier,)).fetchone()
@@ -1745,12 +1814,14 @@ def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_meth
             return_shift_id = original_shift["id"] if original_shift else None
         if refund_method == "Cash" and return_shift_id is None:
             raise ValueError("Open a cash shift before issuing a cash refund.")
-        cur = conn.execute("INSERT INTO returns(sale_id,cashier,shift_id,refund_total,refund_method,reason,created_at,approved_by) VALUES(?,?,?,?,?,?,?,?)",
-                           (item["original_sale_id"], cashier, return_shift_id, refund, refund_method, reason, timestamp, approver))
+        cur = conn.execute("""INSERT INTO returns(sale_id,cashier,shift_id,refund_total,refund_method,reason,created_at,approved_by,
+                                  points_restored,points_refund_value) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                           (item["original_sale_id"], cashier, return_shift_id, refund, refund_method, reason, timestamp, approver,
+                            points_back, points_part))
         return_id = cur.lastrowid
         conn.execute("INSERT INTO return_items(return_id,sale_item_id,product_id,product_name,quantity,refund_price,cost_at_sale,restocked,tax_amount) VALUES(?,?,?,?,?,?,?,?,?)",
-                     (return_id, sale_item_id, item["product_id"], item["product_name"], quantity, refund / quantity, item["cost_price"], 1 if restock else 0,
-                      tax_included(refund, item["tax_rate"] or 0)))
+                     (return_id, sale_item_id, item["product_id"], item["product_name"], quantity, gross / quantity, item["cost_price"], 1 if restock else 0,
+                      tax_included(gross, item["tax_rate"] or 0)))
         if restock and item["product_id"] is not None:
             conn.execute("UPDATE products SET stock=stock+?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (quantity, item["product_id"]))
             _add_batch(conn, item["product_id"], quantity, f"RETURN-{return_id}")
@@ -1759,8 +1830,10 @@ def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_meth
         if item["product_id"]:
             customer = conn.execute("SELECT customer_id FROM sales WHERE id=?", (item["original_sale_id"],)).fetchone()
             if customer and customer["customer_id"]:
-                conn.execute("UPDATE customers SET points=MAX(0,points-?) WHERE id=?", (int(refund), customer["customer_id"]))
+                conn.execute("UPDATE customers SET points=MAX(0,points-?+?) WHERE id=?", (int(refund), points_back, customer["customer_id"]))
         details = f"Return #{return_id}; sale #{item['original_sale_id']}; refund ${refund:.2f}"
+        if points_back:
+            details += f" + {points_back} loyalty points"
         if approver:
             disposition = "restock" if restock else "no restock"
             details += f"; {refund_method}; approved by {approver}; {quantity:g} × {item['product_name']}; {disposition}; {reason}"
@@ -1804,7 +1877,7 @@ def financial_summary(start_date=None, end_date=None):
     with connect() as conn:
         gross_sales = conn.execute(f"SELECT COALESCE(SUM(total),0) FROM sales {where}", params).fetchone()[0]
         cogs = conn.execute(f"SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id {where.replace('created_at','s.created_at') if where else ''}", params).fetchone()[0]
-        refunds = conn.execute(f"SELECT COALESCE(SUM(r.refund_total),0) FROM returns r JOIN sales s ON s.id=r.sale_id {where.replace('created_at','r.created_at') if where else ''}", params).fetchone()[0]
+        refunds = conn.execute(f"SELECT COALESCE(SUM(r.refund_total+r.points_refund_value),0) FROM returns r JOIN sales s ON s.id=r.sale_id {where.replace('created_at','r.created_at') if where else ''}", params).fetchone()[0]
         returned_cost = conn.execute(f"SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id JOIN sales s ON s.id=r.sale_id WHERE ri.restocked=1" + (" AND date(r.created_at,'localtime')>=date(?) AND date(r.created_at,'localtime')<=date(?)" if where else ""), params).fetchone()[0]
         expenses = conn.execute(f"SELECT COALESCE(SUM(amount),0) FROM expenses {where}", params).fetchone()[0]
     net_sales = round(float(gross_sales)-float(refunds), 2)

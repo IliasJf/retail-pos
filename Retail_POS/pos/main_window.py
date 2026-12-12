@@ -317,6 +317,10 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.currency_after_checkbox.setChecked(db.get_setting("currency_symbol_after", "0") == "1")
             self.default_tax_input.setCurrentText(db.get_setting("default_tax_rate", "0"))
             self.quick_cash_input.setText(db.get_setting("quick_cash", "10,20,50,100"))
+            try:
+                self.point_value_input.setValue(float(db.get_setting("loyalty_point_value", "0.01") or 0.01))
+            except ValueError:
+                self.point_value_input.setValue(0.01)
             self.save_settings_button.setText(self.t("save_settings")); self.backup_button.setText(self.t("backup")); self.restore_button.setText(self.t("Restore backup"))
             self.refresh_backup_status()
         if self.language == "ar":

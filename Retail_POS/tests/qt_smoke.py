@@ -191,6 +191,29 @@ def _():
     window.clear_checkout(); window.refresh_cart()
 
 
+@step("loyalty points")
+def _():
+    db.set_setting("loyalty_point_value", "0.10")
+    customer = db.create_customer("Fatima", "0600000000")
+    with db.connect() as conn:
+        conn.execute("UPDATE customers SET points=100 WHERE id=?", (customer,))
+    window.refresh_customer_selector(); window.clear_checkout(); window.refresh_cart()
+    window.scan_input.setText("2*6111000000001"); window.scan_barcode()
+    window.customer_combo.setCurrentIndex(window.customer_combo.findData(customer)); app.processEvents()
+    check("Pay with points appears for a registered customer", window.points_button.isVisible())
+    window.use_points(); app.processEvents()  # the dialog is accepted with the suggested maximum (100 points)
+    check("points reduce the amount due", window.amount_due() == 2.0 and "10.00 DH" in window.points_status.text(),
+          f"{window.amount_due()} / {window.points_status.text()}")
+    window.payment_combo.setCurrentIndex(window.payment_combo.findData("Card"))
+    before = len(db.list_sales())
+    press(window.scan_input, Qt.Key_F12)
+    sale = db.sale_detail(db.list_sales(1)[0]["id"])[0]
+    check("sale saved with points as part of the payment", len(db.list_sales()) == before + 1 and sale["points_redeemed"] == 100 and sale["points_value"] == 10,
+          f"{sale['points_redeemed']} / {sale['points_value']}")
+    balance = next(c for c in db.list_customers() if c["id"] == customer)["points"]
+    check("customer spends 100 points and earns 2 on the 2.00 paid", balance == 2, str(balance))
+
+
 @step("language switching")
 def _():
     for code, expected in (("ar", "بحث عن منتج (F3)"), ("fr", "Rechercher (F3)"), ("en", "Find product (F3)")):

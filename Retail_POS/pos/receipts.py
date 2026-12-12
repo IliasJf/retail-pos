@@ -61,6 +61,11 @@ def format_receipt(sale, items, title, thanks, *, duplicate=False, width=36, tax
         for group in taxes:
             label = f"{tax_label} {group['rate']:g}%"
             lines.append(f"{label:<12}{group['net']:>{column}.2f}{group['tax']:>{column}.2f}")
+    points = int(_field(sale, "points_redeemed", 0) or 0)
+    if points:
+        paid = float(_field(sale, "points_value", 0) or 0)
+        lines.extend([f"Loyalty points: {points} pts = {money(paid)}",
+                      f"Paid ({sale['payment_method']}): {money(float(sale['total']) - paid)}"])
     if sale["payment_method"] == "Cash":
         lines.extend([f"Received: {money(sale['amount_tendered'])}", f"Change: {money(sale['change_due'])}"])
     lines.extend(["=" * width, thanks.center(width), ""])
