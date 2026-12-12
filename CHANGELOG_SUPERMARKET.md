@@ -2,6 +2,12 @@
 
 ## Delivered modules
 
+### Cashier and supervisor screens (December 2026)
+- README screenshots now show what a cashier and a supervisor see, not only the administrator.
+- Fixed: in single-computer mode a cashier's dashboard showed the whole store's takings and other people's sales. It now shows only their own sales, as documented and as the central server already did.
+- Fixed: after paying part of a sale with loyalty points, the big amount on the register now shows what is left to pay.
+- 86 automated tests and 37 Qt screen checks pass.
+
 ### Sign-in lock survives a restart (December 2026)
 - Failed sign-ins are saved in the database, so restarting the app or the central server no longer clears a lock.
 - Resetting a user's password (Users page) lifts their lock right away.

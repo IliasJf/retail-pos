@@ -22,6 +22,16 @@ Point-of-sale and store management for small shops and supermarkets, built with 
 | **Products** | **Arabic, right-to-left** |
 | ![Products](docs/screenshots/products.png) | ![Arabic checkout](docs/screenshots/checkout-arabic.png) |
 
+### What a cashier and a supervisor see
+
+A cashier gets only the register, their own cash shift and their own sales. A supervisor also gets returns and sales reports. The screenshots above are the administrator's view. See [User roles](Retail_POS/README.md#user-roles) for every permission.
+
+| Cashier: register, customer paying with loyalty points | Cashier: dashboard with only their own sales |
+|---|---|
+| ![Cashier register](docs/screenshots/cashier-checkout.png) | ![Cashier dashboard](docs/screenshots/cashier-dashboard.png) |
+| **Cashier: their own cash shift** | **Supervisor: every cashier's sales, Z report** |
+| ![Cashier cash shift](docs/screenshots/cashier-cash.png) | ![Supervisor reports](docs/screenshots/supervisor-reports.png) |
+
 The application is in [`Retail_POS/`](Retail_POS). See [`Retail_POS/README.md`](Retail_POS/README.md) for installation and use, and [`CHANGELOG_SUPERMARKET.md`](CHANGELOG_SUPERMARKET.md) for what changed.
 
 ## Download

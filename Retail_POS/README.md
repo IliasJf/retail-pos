@@ -88,6 +88,10 @@ Rules that apply to everyone:
 - A supervisor's own price change shows as *Supervisor price override* on the receipt; an administrator's as *Admin price override*.
 - In multi-computer mode the server enforces the same rules, so a register cannot be modified to bypass them.
 
+| Cashier register (only Dashboard, Cash Register, Cash Management, Settings) | Supervisor (adds Returns & Refunds and Sales Reports) |
+|---|---|
+| ![Cashier register](../docs/screenshots/cashier-checkout.png) | ![Supervisor reports](../docs/screenshots/supervisor-reports.png) |
+
 A typical small shop: the owner is the **administrator**, the shift leader is a **supervisor**, and the till staff are **cashiers**.
 
 ---
