@@ -1,6 +1,7 @@
 from pathlib import Path
 from .backups import restored_copy, verify_backup
 import json
+import re
 from math import isfinite
 import hashlib
 import secrets
@@ -23,8 +24,43 @@ class ClosingConnection(sqlite3.Connection):
             self.close()
 
 
+# Amounts of money that are added up in reports (totals, TVA, tenders, cash, refunds, payments,
+# expenses) are stored as whole centimes in columns declared MONEY, so sums are exact.
+# Unit prices and unit costs stay decimal rates: a pack of 24 bought for 50 DH costs 2.0833 a piece.
+MONEY_COLUMNS = {
+    "sales": ("total", "amount_tendered", "change_due", "tax_total", "points_value"),
+    "sale_items": ("line_total", "tax_amount"),
+    "purchases": ("total", "paid_amount"),
+    "purchase_items": ("line_total",),
+    "supplier_payments": ("amount",),
+    "cash_shifts": ("opening_cash", "expected_cash", "counted_cash", "variance"),
+    "cash_movements": ("amount",),
+    "returns": ("refund_total", "points_refund_value"),
+    "return_items": ("tax_amount",),
+    "expenses": ("amount",),
+}
+
+
+def _c(amount):
+    """An amount in DH -> whole centimes for a MONEY column (half-up, like every price in the app)."""
+    if amount is None:
+        return None
+    return int((to_decimal(amount) * 100).to_integral_value(rounding="ROUND_HALF_UP"))
+
+
+def _money_from_db(raw):
+    """MONEY column -> DH. Values are whole centimes; anything else is an unconverted legacy value."""
+    text = raw.decode("ascii")
+    if text.lstrip("-").isdigit():
+        return int(text) / 100
+    return float(text)
+
+
+sqlite3.register_converter("MONEY", _money_from_db)
+
+
 def connect():
-    conn = sqlite3.connect(DB_PATH, timeout=15, factory=ClosingConnection)
+    conn = sqlite3.connect(DB_PATH, timeout=15, factory=ClosingConnection, detect_types=sqlite3.PARSE_DECLTYPES)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA busy_timeout = 15000")
@@ -82,12 +118,12 @@ def initialize():
         );
         CREATE TABLE IF NOT EXISTS sales (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            total REAL NOT NULL,
+            total MONEY NOT NULL,
             payment_method TEXT NOT NULL DEFAULT 'Cash',
             currency TEXT NOT NULL DEFAULT 'USD',
             cashier TEXT NOT NULL DEFAULT '',
-            amount_tendered REAL NOT NULL DEFAULT 0,
-            change_due REAL NOT NULL DEFAULT 0,
+            amount_tendered MONEY NOT NULL DEFAULT 0,
+            change_due MONEY NOT NULL DEFAULT 0,
             customer_id INTEGER,
             shift_id INTEGER,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -122,7 +158,7 @@ def initialize():
             barcode TEXT,
             quantity REAL NOT NULL,
             unit_price REAL NOT NULL,
-            line_total REAL NOT NULL,
+            line_total MONEY NOT NULL,
             cost_price REAL NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS stock_movements (
@@ -160,15 +196,15 @@ def initialize():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             supplier_id INTEGER,
             supplier_name TEXT NOT NULL,
-            total REAL NOT NULL,
-            paid_amount REAL NOT NULL DEFAULT 0,
+            total MONEY NOT NULL,
+            paid_amount MONEY NOT NULL DEFAULT 0,
             created_by TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
         CREATE TABLE IF NOT EXISTS supplier_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             supplier_id INTEGER NOT NULL,
-            amount REAL NOT NULL,
+            amount MONEY NOT NULL,
             note TEXT DEFAULT '',
             paid_by TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -180,7 +216,7 @@ def initialize():
             product_name TEXT NOT NULL,
             quantity REAL NOT NULL,
             unit_cost REAL NOT NULL,
-            line_total REAL NOT NULL
+            line_total MONEY NOT NULL
         );
         CREATE TABLE IF NOT EXISTS backup_runs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -201,10 +237,10 @@ def initialize():
         CREATE TABLE IF NOT EXISTS cash_shifts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             cashier TEXT NOT NULL,
-            opening_cash REAL NOT NULL DEFAULT 0,
-            expected_cash REAL NOT NULL DEFAULT 0,
-            counted_cash REAL,
-            variance REAL,
+            opening_cash MONEY NOT NULL DEFAULT 0,
+            expected_cash MONEY NOT NULL DEFAULT 0,
+            counted_cash MONEY,
+            variance MONEY,
             status TEXT NOT NULL DEFAULT 'OPEN',
             opened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             closed_at TEXT
@@ -213,7 +249,7 @@ def initialize():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             shift_id INTEGER NOT NULL REFERENCES cash_shifts(id),
             movement_type TEXT NOT NULL,
-            amount REAL NOT NULL,
+            amount MONEY NOT NULL,
             note TEXT DEFAULT '',
             username TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -223,7 +259,7 @@ def initialize():
             sale_id INTEGER NOT NULL,
             cashier TEXT NOT NULL,
             shift_id INTEGER,
-            refund_total REAL NOT NULL,
+            refund_total MONEY NOT NULL,
             refund_method TEXT NOT NULL,
             reason TEXT DEFAULT '',
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -243,7 +279,7 @@ def initialize():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             category TEXT NOT NULL,
             description TEXT DEFAULT '',
-            amount REAL NOT NULL,
+            amount MONEY NOT NULL,
             created_by TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
@@ -310,13 +346,13 @@ def initialize():
         # Add columns when upgrading an earlier project database.
         migrations = {
             "products": {"tax_rate": "REAL NOT NULL DEFAULT 0", "base_unit": "TEXT NOT NULL DEFAULT 'piece'", "cost_price": "REAL NOT NULL DEFAULT 0", "image_path": "TEXT", "active": "INTEGER NOT NULL DEFAULT 1", "updated_at": "TEXT", "scale_code": "TEXT"},
-            "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "REAL NOT NULL DEFAULT 0", "change_due": "REAL NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''", "tax_total": "REAL NOT NULL DEFAULT 0", "receipt_tax_id": "TEXT NOT NULL DEFAULT ''", "receipt_address": "TEXT NOT NULL DEFAULT ''", "points_redeemed": "INTEGER NOT NULL DEFAULT 0", "points_value": "REAL NOT NULL DEFAULT 0"},
-            "sale_items": {"cost_price": "REAL NOT NULL DEFAULT 0", "price_adjustment": "TEXT NOT NULL DEFAULT ''", "receipt_unit": "TEXT NOT NULL DEFAULT ''", "tax_rate": "REAL NOT NULL DEFAULT 0", "tax_amount": "REAL NOT NULL DEFAULT 0"},
-            "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''", "points_restored": "INTEGER NOT NULL DEFAULT 0", "points_refund_value": "REAL NOT NULL DEFAULT 0"},
-            "purchases": {"paid_amount": "REAL NOT NULL DEFAULT 0"},
+            "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "MONEY NOT NULL DEFAULT 0", "change_due": "MONEY NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''", "tax_total": "MONEY NOT NULL DEFAULT 0", "receipt_tax_id": "TEXT NOT NULL DEFAULT ''", "receipt_address": "TEXT NOT NULL DEFAULT ''", "points_redeemed": "INTEGER NOT NULL DEFAULT 0", "points_value": "MONEY NOT NULL DEFAULT 0"},
+            "sale_items": {"cost_price": "REAL NOT NULL DEFAULT 0", "price_adjustment": "TEXT NOT NULL DEFAULT ''", "receipt_unit": "TEXT NOT NULL DEFAULT ''", "tax_rate": "REAL NOT NULL DEFAULT 0", "tax_amount": "MONEY NOT NULL DEFAULT 0"},
+            "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''", "points_restored": "INTEGER NOT NULL DEFAULT 0", "points_refund_value": "MONEY NOT NULL DEFAULT 0"},
+            "purchases": {"paid_amount": "MONEY NOT NULL DEFAULT 0"},
             "stock_movements": {"username": "TEXT DEFAULT ''"},
             "users": {"must_change_password": "INTEGER NOT NULL DEFAULT 0"},
-            "return_items": {"tax_amount": "REAL NOT NULL DEFAULT 0"},
+            "return_items": {"tax_amount": "MONEY NOT NULL DEFAULT 0"},
         }
         for table, fields in migrations.items():
             existing = _columns(conn, table)
@@ -347,6 +383,7 @@ def initialize():
         admin = conn.execute("SELECT id,password_hash FROM users WHERE username='admin' AND must_change_password=0").fetchone()
         if admin and _password_matches(admin["password_hash"], DEFAULT_ADMIN_PASSWORD):
             conn.execute("UPDATE users SET must_change_password=1 WHERE id=?", (admin["id"],))
+    _store_money_in_centimes()
 
 
 DEFAULT_ADMIN_PASSWORD = "admin123"
@@ -375,6 +412,64 @@ def _password_matches(stored_hash, password):
         return secrets.compare_digest(actual, expected)
     except (ValueError, TypeError, AttributeError):
         return False
+
+
+def _store_money_in_centimes():
+    """Databases made before 3.3 keep amounts as decimal numbers: rebuild those tables with MONEY columns
+    holding whole centimes. Runs once, in one transaction, after a safety copy of the database."""
+    conn = sqlite3.connect(DB_PATH, timeout=15, isolation_level=None)
+    try:
+        todo = {}
+        for table, cols in MONEY_COLUMNS.items():
+            types = {row[1]: (row[2] or "").upper() for row in conn.execute(f"PRAGMA table_info({table})")}
+            legacy = [col for col in cols if col in types and types[col] != "MONEY"]
+            if legacy:
+                todo[table] = legacy
+        if not todo:
+            return
+        has_data = any(conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in todo)
+        if has_data:
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            safety = Path(DB_PATH).parent / "backups" / f"before-centimes-{stamp}.db"
+            safety.parent.mkdir(parents=True, exist_ok=True)
+            copy = sqlite3.connect(safety)
+            try:
+                conn.backup(copy)
+            finally:
+                copy.close()
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for table, legacy in todo.items():
+                create_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+                indexes = [row[0] for row in conn.execute(
+                    "SELECT sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", (table,))]
+                # Keep the highest id ever used, so receipt and return numbers are never handed out twice.
+                sequence = conn.execute("SELECT seq FROM sqlite_sequence WHERE name=?", (table,)).fetchone() \
+                    if conn.execute("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence'").fetchone() else None
+                new_sql = re.sub(rf"^CREATE TABLE\s+(\"?{table}\"?)", f"CREATE TABLE {table}__centimes", create_sql, count=1)
+                for col in legacy:
+                    new_sql, changed = re.subn(rf"(\b{col}\s+)REAL\b", r"\1MONEY", new_sql, count=1)
+                    if not changed:
+                        raise RuntimeError(f"Cannot convert {table}.{col} to centimes.")
+                conn.execute(new_sql)
+                cols = [row[1] for row in conn.execute(f"PRAGMA table_info({table})")]
+                values = ", ".join(f"CAST(ROUND({col}*100) AS INTEGER)" if col in legacy else col for col in cols)
+                conn.execute(f"INSERT INTO {table}__centimes({', '.join(cols)}) SELECT {values} FROM {table}")
+                conn.execute(f"DROP TABLE {table}")
+                conn.execute(f"ALTER TABLE {table}__centimes RENAME TO {table}")
+                for index_sql in indexes:
+                    conn.execute(index_sql)
+                if sequence:
+                    conn.execute("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name=?", (sequence[0], table))
+            if conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise RuntimeError("Foreign keys broke while converting amounts to centimes.")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    finally:
+        conn.close()
 
 
 def _allow_supervisor_role(conn):
@@ -1080,9 +1175,9 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
         settings = dict(conn.execute("SELECT key,value FROM settings WHERE key IN ('store_name','currency','tax_id','store_address')").fetchall())
         cur = conn.execute("""INSERT INTO sales(total,payment_method,currency,cashier,amount_tendered,change_due,customer_id,shift_id,created_at,
                                   receipt_store,tax_total,receipt_tax_id,receipt_address,points_redeemed,points_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                           (total, payment_method, settings.get("currency") or "USD", cashier, amount_tendered, change_due, customer_id, shift_id, timestamp,
-                            settings.get("store_name") or "Retail POS", quote["tax_total"], settings.get("tax_id", ""), settings.get("store_address", ""),
-                            points_redeemed, points_value))
+                           (_c(total), payment_method, settings.get("currency") or "USD", cashier, _c(amount_tendered), _c(change_due), customer_id, shift_id, timestamp,
+                            settings.get("store_name") or "Retail POS", _c(quote["tax_total"]), settings.get("tax_id", ""), settings.get("store_address", ""),
+                            points_redeemed, _c(points_value)))
         sale_id = cur.lastrowid
         if held_sale_id is not None:
             conn.execute("UPDATE held_sales SET sale_id=? WHERE id=?", (sale_id,held_sale_id))
@@ -1093,7 +1188,7 @@ def create_sale(cart, payment_method, cashier, amount_tendered=0.0, customer_id=
             if updated.rowcount != 1:
                 raise ValueError(f"Insufficient stock for {item['name']}.")
             conn.execute("INSERT INTO sale_items(sale_id,product_id,product_name,barcode,quantity,unit_price,line_total,cost_price,price_adjustment,receipt_unit,tax_rate,tax_amount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                         (sale_id, pid, item["name"], item["barcode"], qty, item["price"], item["line_total"], item["cost_price"], item["adjustment"], item["receipt_unit"], item["tax_rate"], item["tax_amount"]))
+                         (sale_id, pid, item["name"], item["barcode"], qty, item["price"], _c(item["line_total"]), item["cost_price"], item["adjustment"], item["receipt_unit"], item["tax_rate"], _c(item["tax_amount"])))
             conn.execute("INSERT INTO stock_movements(product_id,product_name,movement_type,quantity,note,username) VALUES(?,?,?,?,?,?)",
                          (pid, item["name"], "SALE", -qty, f"Sale #{sale_id}", cashier))
         for approval_id, (approval, product_name, qty, price, override) in approvals.items():
@@ -1139,7 +1234,7 @@ def dashboard_data(low_stock_threshold=5, cashier=None):
         return r["today_sales"], r["transactions"], r["products"], r["low"], r["recent"]
     mine, params = ("AND cashier=?", (cashier,)) if cashier else ("", ())
     with connect() as conn:
-        today_sales = conn.execute(f"SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime') {mine}", params).fetchone()[0]
+        today_sales = conn.execute(f"SELECT COALESCE(SUM(total),0)/100.0 FROM sales WHERE date(created_at,'localtime')=date('now','localtime') {mine}", params).fetchone()[0]
         transactions = conn.execute(f"SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime') {mine}", params).fetchone()[0]
         products = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
         low = conn.execute("SELECT COUNT(*) FROM products WHERE active=1 AND stock<=?", (low_stock_threshold,)).fetchone()[0]
@@ -1186,16 +1281,16 @@ def admin_dashboard_data(low_stock_threshold=5):
         return network.request("GET", "/dashboard/admin", params={"low_stock_threshold": int(low_stock_threshold)})
     today = datetime.now().strftime("%Y-%m-%d")
     with connect() as conn:
-        sales = conn.execute("SELECT COALESCE(SUM(total),0) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        sales = conn.execute("SELECT COALESCE(SUM(total),0)/100.0 FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
         transactions = conn.execute("SELECT COUNT(*) FROM sales WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
-        refunds = conn.execute("SELECT COALESCE(SUM(refund_total+points_refund_value),0) FROM returns WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
+        refunds = conn.execute("SELECT COALESCE(SUM(refund_total+points_refund_value),0)/100.0 FROM returns WHERE date(created_at,'localtime')=date('now','localtime')").fetchone()[0]
         cogs = conn.execute("SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE date(s.created_at,'localtime')=date('now','localtime')").fetchone()[0]
         returned_cost = conn.execute("SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ri.restocked=1 AND date(r.created_at,'localtime')=date('now','localtime')").fetchone()[0]
         products = conn.execute("SELECT COUNT(*) FROM products WHERE active=1").fetchone()[0]
         low = conn.execute("SELECT COUNT(*) FROM products WHERE active=1 AND stock<=?", (low_stock_threshold,)).fetchone()[0]
         stock_value = conn.execute("SELECT COALESCE(SUM(stock*cost_price),0) FROM products WHERE active=1").fetchone()[0]
         expiring = conn.execute("SELECT COUNT(*) FROM product_batches WHERE quantity_remaining>0 AND expiry_date IS NOT NULL AND date(expiry_date)<=date('now','localtime','+30 days')").fetchone()[0]
-        supplier_balance = conn.execute("""SELECT COALESCE(SUM(p.total-p.paid_amount),0) FROM purchases p""").fetchone()[0] - conn.execute("SELECT COALESCE(SUM(amount),0) FROM supplier_payments").fetchone()[0]
+        supplier_balance = conn.execute("""SELECT COALESCE(SUM(p.total-p.paid_amount),0)/100.0 FROM purchases p""").fetchone()[0] - conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM supplier_payments").fetchone()[0]
         recent = conn.execute("SELECT id,created_at,payment_method,total,cashier FROM sales ORDER BY id DESC LIMIT 8").fetchall()
         low_rows = conn.execute("SELECT id,barcode,name,stock FROM products WHERE active=1 AND stock<=? ORDER BY stock,name LIMIT 10", (low_stock_threshold,)).fetchall()
         expiring_rows = conn.execute("""SELECT b.id,b.batch_number,b.expiry_date,b.quantity_remaining,p.name AS product_name,
@@ -1203,11 +1298,11 @@ def admin_dashboard_data(low_stock_threshold=5):
                     FROM product_batches b JOIN products p ON p.id=b.product_id
                     WHERE b.quantity_remaining>0 AND b.expiry_date IS NOT NULL AND date(b.expiry_date)<=date('now','localtime','+30 days')
                     ORDER BY date(b.expiry_date) LIMIT 10""").fetchall()
-        top = conn.execute("""SELECT product_name,SUM(quantity) AS qty,SUM(line_total) AS revenue
+        top = conn.execute("""SELECT product_name,SUM(quantity) AS qty,SUM(line_total)/100.0 AS revenue
                     FROM sale_items si JOIN sales s ON s.id=si.sale_id
                     WHERE date(s.created_at,'localtime')>=date('now','localtime','-30 days')
                     GROUP BY product_name ORDER BY qty DESC LIMIT 8""").fetchall()
-        daily = conn.execute("""SELECT date(created_at,'localtime') AS day,COALESCE(SUM(total),0) AS total
+        daily = conn.execute("""SELECT date(created_at,'localtime') AS day,COALESCE(SUM(total),0)/100.0 AS total
                     FROM sales WHERE date(created_at,'localtime')>=date('now','localtime','-6 days')
                     GROUP BY date(created_at,'localtime') ORDER BY day""").fetchall()
     net_sales = float(sales) - float(refunds)
@@ -1401,8 +1496,8 @@ def list_suppliers():
         return network.request("GET", "/suppliers")
     with connect() as conn:
         return conn.execute("""SELECT s.*,
-            COALESCE((SELECT SUM(p.total-p.paid_amount) FROM purchases p WHERE p.supplier_id=s.id),0)
-            - COALESCE((SELECT SUM(sp.amount) FROM supplier_payments sp WHERE sp.supplier_id=s.id),0) AS balance
+            (COALESCE((SELECT SUM(p.total-p.paid_amount) FROM purchases p WHERE p.supplier_id=s.id),0)
+            - COALESCE((SELECT SUM(sp.amount) FROM supplier_payments sp WHERE sp.supplier_id=s.id),0))/100.0 AS balance
             FROM suppliers s ORDER BY s.name""").fetchall()
 
 
@@ -1446,11 +1541,11 @@ def receive_purchase(supplier_id, lines, username, paid_amount=0.0):
         if paid_amount < 0 or paid_amount > total + 1e-9:
             raise ValueError("The amount paid must be between zero and the purchase total.")
         cur = conn.execute("INSERT INTO purchases(supplier_id,supplier_name,total,paid_amount,created_by) VALUES(?,?,?,?,?)",
-                           (supplier_id, supplier["name"], round(total, 2), round(paid_amount, 2), username))
+                           (supplier_id, supplier["name"], _c(total), _c(paid_amount), username))
         purchase_id = cur.lastrowid
         for product, qty, cost, expiry_date, batch_number, entered_qty, entered_cost, unit_name, factor in normalized:
             conn.execute("INSERT INTO purchase_items(purchase_id,product_id,product_name,quantity,unit_cost,line_total) VALUES(?,?,?,?,?,?)",
-                         (purchase_id, product["id"], product["name"] + (f" ({entered_qty:g} {unit_name})" if factor != 1 else ""), qty, cost, round(entered_qty*entered_cost, 2)))
+                         (purchase_id, product["id"], product["name"] + (f" ({entered_qty:g} {unit_name})" if factor != 1 else ""), qty, cost, _c(entered_qty*entered_cost)))
             conn.execute("UPDATE products SET stock=stock+?,cost_price=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (qty, cost, product["id"]))
             _add_batch(conn, product["id"], qty, batch_number or f"PO{purchase_id}-{product['id']}", expiry_date, purchase_id)
             conn.execute("INSERT INTO stock_movements(product_id,product_name,movement_type,quantity,note,username) VALUES(?,?,?,?,?,?)",
@@ -1469,10 +1564,10 @@ def record_supplier_payment(supplier_id, amount, note, username):
         supplier = conn.execute("SELECT id FROM suppliers WHERE id=?", (supplier_id,)).fetchone()
         if not supplier:
             raise ValueError("Supplier not found.")
-        balance = conn.execute("SELECT COALESCE((SELECT SUM(total-paid_amount) FROM purchases WHERE supplier_id=?),0)-COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id=?),0)", (supplier_id, supplier_id)).fetchone()[0]
+        balance = conn.execute("SELECT (COALESCE((SELECT SUM(total-paid_amount) FROM purchases WHERE supplier_id=?),0)-COALESCE((SELECT SUM(amount) FROM supplier_payments WHERE supplier_id=?),0))/100.0", (supplier_id, supplier_id)).fetchone()[0]
         if amount > float(balance) + 1e-9:
             raise ValueError(f"Payment exceeds outstanding supplier balance ({balance:.2f}).")
-        cur = conn.execute("INSERT INTO supplier_payments(supplier_id,amount,note,paid_by) VALUES(?,?,?,?)", (supplier_id, amount, note, username))
+        cur = conn.execute("INSERT INTO supplier_payments(supplier_id,amount,note,paid_by) VALUES(?,?,?,?)", (supplier_id, _c(amount), note, username))
         conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "SUPPLIER_PAYMENT", f"Supplier #{supplier_id}; ${amount:.2f}"))
         return cur.lastrowid
 
@@ -1500,8 +1595,8 @@ def _z_report(conn, business_date, today):
     if stored:
         return {**json.loads(stored["snapshot"]), "id": stored["id"], "is_current_day": business_date == today}
     tender_rows = conn.execute("""
-        SELECT method, SUM(sale_count) AS sale_count, ROUND(SUM(sales),2) AS sales,
-            SUM(refund_count) AS refund_count, ROUND(SUM(refunds),2) AS refunds
+        SELECT method, SUM(sale_count) AS sale_count, ROUND(SUM(sales)/100.0,2) AS sales,
+            SUM(refund_count) AS refund_count, ROUND(SUM(refunds)/100.0,2) AS refunds
         FROM (
             SELECT payment_method AS method, COUNT(*) AS sale_count, SUM(total-points_value) AS sales,
                 0 AS refund_count, 0 AS refunds
@@ -1518,7 +1613,7 @@ def _z_report(conn, business_date, today):
         ) GROUP BY method ORDER BY method
     """, (business_date, business_date, business_date, business_date)).fetchall()
     movements = dict(conn.execute("""
-        SELECT movement_type, ROUND(SUM(amount),2) FROM cash_movements
+        SELECT movement_type, ROUND(SUM(amount)/100.0,2) FROM cash_movements
         WHERE date(created_at,'localtime')=? GROUP BY movement_type
     """, (business_date,)).fetchall())
     shifts = conn.execute("""
@@ -1542,13 +1637,13 @@ def _z_report(conn, business_date, today):
             AND date(created_at,'localtime')=? ORDER BY id
     """, (business_date,)).fetchall()
     tax_rows = conn.execute("""
-        SELECT rate, ROUND(SUM(sales_gross),2) AS sales_gross, ROUND(SUM(sales_tax),2) AS sales_tax,
-            ROUND(SUM(refund_gross),2) AS refund_gross, ROUND(SUM(refund_tax),2) AS refund_tax
+        SELECT rate, ROUND(SUM(sales_gross)/100.0,2) AS sales_gross, ROUND(SUM(sales_tax)/100.0,2) AS sales_tax,
+            ROUND(SUM(refund_gross)/100.0,2) AS refund_gross, ROUND(SUM(refund_tax)/100.0,2) AS refund_tax
         FROM (
             SELECT si.tax_rate AS rate, si.line_total AS sales_gross, si.tax_amount AS sales_tax, 0 AS refund_gross, 0 AS refund_tax
             FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE date(s.created_at,'localtime')=?
             UNION ALL
-            SELECT si.tax_rate, 0, 0, ri.quantity*ri.refund_price, ri.tax_amount
+            SELECT si.tax_rate, 0, 0, ri.quantity*ri.refund_price*100, ri.tax_amount
             FROM return_items ri JOIN returns r ON r.id=ri.return_id JOIN sale_items si ON si.id=ri.sale_item_id
             WHERE date(r.created_at,'localtime')=?
         ) WHERE rate>0 GROUP BY rate ORDER BY rate
@@ -1630,7 +1725,7 @@ def open_cash_shift(cashier, opening_cash):
         existing = conn.execute("SELECT id FROM cash_shifts WHERE cashier=? AND status='OPEN'", (cashier,)).fetchone()
         if existing:
             raise ValueError("This cashier already has an open shift.")
-        cur = conn.execute("INSERT INTO cash_shifts(cashier,opening_cash,expected_cash,opened_at) VALUES(?,?,?,?)", (cashier, opening_cash, opening_cash, timestamp))
+        cur = conn.execute("INSERT INTO cash_shifts(cashier,opening_cash,expected_cash,opened_at) VALUES(?,?,?,?)", (cashier, _c(opening_cash), _c(opening_cash), timestamp))
         shift_id = cur.lastrowid
         conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (cashier, "SHIFT_OPEN", f"Shift #{shift_id}; opening ${opening_cash:.2f}"))
         return shift_id
@@ -1649,7 +1744,7 @@ def cash_movement(cashier, movement_type, amount, note=""):
         if not shift:
             raise ValueError("Open a cash shift first.")
         conn.execute("INSERT INTO cash_movements(shift_id,movement_type,amount,note,username,created_at) VALUES(?,?,?,?,?,?)",
-                     (shift["id"], movement_type, amount, note, cashier, timestamp))
+                     (shift["id"], movement_type, _c(amount), note, cashier, timestamp))
         conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (cashier, movement_type, f"${amount:.2f}; {note}"))
         return shift["id"]
 
@@ -1661,10 +1756,10 @@ def cash_shift_summary(shift_id):
         shift = conn.execute("SELECT * FROM cash_shifts WHERE id=?", (shift_id,)).fetchone()
         if not shift:
             return None
-        cash_sales = conn.execute("SELECT COALESCE(SUM(total-points_value),0) FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift_id,)).fetchone()[0]
-        cash_in = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_IN'", (shift_id,)).fetchone()[0]
-        cash_out = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift_id,)).fetchone()[0]
-        cash_refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0) FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift_id,)).fetchone()[0]
+        cash_sales = conn.execute("SELECT COALESCE(SUM(total-points_value),0)/100.0 FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift_id,)).fetchone()[0]
+        cash_in = conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM cash_movements WHERE shift_id=? AND movement_type='CASH_IN'", (shift_id,)).fetchone()[0]
+        cash_out = conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift_id,)).fetchone()[0]
+        cash_refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0)/100.0 FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift_id,)).fetchone()[0]
         expected = round(float(shift["opening_cash"])+float(cash_sales)+float(cash_in)-float(cash_out)-float(cash_refunds), 2)
         return {"shift": shift, "cash_sales": float(cash_sales), "cash_in": float(cash_in), "cash_out": float(cash_out), "cash_refunds": float(cash_refunds), "expected_cash": expected}
 
@@ -1681,14 +1776,14 @@ def close_cash_shift(cashier, counted_cash):
         shift = conn.execute("SELECT * FROM cash_shifts WHERE cashier=? AND status='OPEN' ORDER BY id DESC LIMIT 1", (cashier,)).fetchone()
         if not shift:
             raise ValueError("No open shift found.")
-        cash_sales = conn.execute("SELECT COALESCE(SUM(total-points_value),0) FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift["id"],)).fetchone()[0]
-        cash_in = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_IN'", (shift["id"],)).fetchone()[0]
-        cash_out = conn.execute("SELECT COALESCE(SUM(amount),0) FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift["id"],)).fetchone()[0]
-        refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0) FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift["id"],)).fetchone()[0]
+        cash_sales = conn.execute("SELECT COALESCE(SUM(total-points_value),0)/100.0 FROM sales WHERE shift_id=? AND payment_method='Cash'", (shift["id"],)).fetchone()[0]
+        cash_in = conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM cash_movements WHERE shift_id=? AND movement_type='CASH_IN'", (shift["id"],)).fetchone()[0]
+        cash_out = conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift["id"],)).fetchone()[0]
+        refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0)/100.0 FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift["id"],)).fetchone()[0]
         expected = round(float(shift["opening_cash"])+cash_sales+cash_in-cash_out-refunds, 2)
         variance = round(counted_cash-expected, 2)
         conn.execute("UPDATE cash_shifts SET expected_cash=?,counted_cash=?,variance=?,status='CLOSED',closed_at=? WHERE id=?",
-                     (expected, counted_cash, variance, timestamp, shift["id"]))
+                     (_c(expected), _c(counted_cash), _c(variance), timestamp, shift["id"]))
         conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (cashier, "SHIFT_CLOSE", f"Shift #{shift['id']}; expected ${expected:.2f}; counted ${counted_cash:.2f}; variance ${variance:.2f}"))
         return {"shift_id": shift["id"], "expected_cash": expected, "counted_cash": counted_cash, "variance": variance,
                 "cash_sales": float(cash_sales), "cash_in": float(cash_in), "cash_out": float(cash_out), "cash_refunds": float(refunds)}
@@ -1760,7 +1855,7 @@ def _return_amount(conn, sale_item_id, quantity, cashier_scope=None):
     if not item:
         raise ValueError("Sale item not found.")
     already, previously_refunded = conn.execute("""
-        SELECT COALESCE(SUM(ri.quantity),0),COALESCE(SUM(r.refund_total+r.points_refund_value),0)
+        SELECT COALESCE(SUM(ri.quantity),0),COALESCE(SUM(r.refund_total+r.points_refund_value),0)/100.0
         FROM return_items ri JOIN returns r ON r.id=ri.return_id WHERE ri.sale_item_id=?
     """, (sale_item_id,)).fetchone()
     remaining = float(item["quantity"]) - float(already)
@@ -1834,12 +1929,12 @@ def _record_return(sale_item_id, quantity, restock, cashier, reason, refund_meth
             raise ValueError("Open a cash shift before issuing a cash refund.")
         cur = conn.execute("""INSERT INTO returns(sale_id,cashier,shift_id,refund_total,refund_method,reason,created_at,approved_by,
                                   points_restored,points_refund_value) VALUES(?,?,?,?,?,?,?,?,?,?)""",
-                           (item["original_sale_id"], cashier, return_shift_id, refund, refund_method, reason, timestamp, approver,
-                            points_back, points_part))
+                           (item["original_sale_id"], cashier, return_shift_id, _c(refund), refund_method, reason, timestamp, approver,
+                            points_back, _c(points_part)))
         return_id = cur.lastrowid
         conn.execute("INSERT INTO return_items(return_id,sale_item_id,product_id,product_name,quantity,refund_price,cost_at_sale,restocked,tax_amount) VALUES(?,?,?,?,?,?,?,?,?)",
                      (return_id, sale_item_id, item["product_id"], item["product_name"], quantity, gross / quantity, item["cost_price"], 1 if restock else 0,
-                      tax_included(gross, item["tax_rate"] or 0)))
+                      _c(tax_included(gross, item["tax_rate"] or 0))))
         if restock and item["product_id"] is not None:
             conn.execute("UPDATE products SET stock=stock+?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (quantity, item["product_id"]))
             _add_batch(conn, item["product_id"], quantity, f"RETURN-{return_id}")
@@ -1875,7 +1970,7 @@ def add_expense(category, description, amount, username):
         raise ValueError("Enter an expense category and a positive amount.")
     with connect() as conn:
         cur = conn.execute("INSERT INTO expenses(category,description,amount,created_by) VALUES(?,?,?,?)",
-                           (category.strip(), description.strip(), amount, username))
+                           (category.strip(), description.strip(), _c(amount), username))
         conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "EXPENSE", f"{category}; ${amount:.2f}"))
         return cur.lastrowid
 
@@ -1893,11 +1988,11 @@ def financial_summary(start_date=None, end_date=None):
     where = "WHERE date(created_at,'localtime')>=date(?) AND date(created_at,'localtime')<=date(?)" if start_date and end_date else ""
     params = (start_date, end_date) if where else ()
     with connect() as conn:
-        gross_sales = conn.execute(f"SELECT COALESCE(SUM(total),0) FROM sales {where}", params).fetchone()[0]
+        gross_sales = conn.execute(f"SELECT COALESCE(SUM(total),0)/100.0 FROM sales {where}", params).fetchone()[0]
         cogs = conn.execute(f"SELECT COALESCE(SUM(si.quantity*si.cost_price),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id {where.replace('created_at','s.created_at') if where else ''}", params).fetchone()[0]
-        refunds = conn.execute(f"SELECT COALESCE(SUM(r.refund_total+r.points_refund_value),0) FROM returns r JOIN sales s ON s.id=r.sale_id {where.replace('created_at','r.created_at') if where else ''}", params).fetchone()[0]
+        refunds = conn.execute(f"SELECT COALESCE(SUM(r.refund_total+r.points_refund_value),0)/100.0 FROM returns r JOIN sales s ON s.id=r.sale_id {where.replace('created_at','r.created_at') if where else ''}", params).fetchone()[0]
         returned_cost = conn.execute(f"SELECT COALESCE(SUM(ri.quantity*ri.cost_at_sale),0) FROM return_items ri JOIN returns r ON r.id=ri.return_id JOIN sales s ON s.id=r.sale_id WHERE ri.restocked=1" + (" AND date(r.created_at,'localtime')>=date(?) AND date(r.created_at,'localtime')<=date(?)" if where else ""), params).fetchone()[0]
-        expenses = conn.execute(f"SELECT COALESCE(SUM(amount),0) FROM expenses {where}", params).fetchone()[0]
+        expenses = conn.execute(f"SELECT COALESCE(SUM(amount),0)/100.0 FROM expenses {where}", params).fetchone()[0]
     net_sales = round(float(gross_sales)-float(refunds), 2)
     net_cogs = round(float(cogs)-float(returned_cost), 2)
     gross_profit = round(net_sales-net_cogs, 2)

@@ -2,6 +2,12 @@
 
 ## Delivered modules
 
+### Amounts stored as whole centimes (December 2026)
+- Sale totals, line totals, TVA, cash given and change, loyalty-point payments, refunds, cash shifts, purchases, supplier payments and expenses are stored as whole centimes, so reports add up exactly. Unit prices and unit costs keep full precision.
+- Existing databases are converted once at startup, in one transaction, after a safety copy (`backups/before-centimes-<date>.db`). Receipt numbers carry on where they were.
+- Checked by running a full trading day (sales, bundles, coupons, weighed items, loyalty points, approved price changes, returns, shifts, purchases, expenses, stocktake, Z report) on the old and new code: every report is identical, and an old database opened by the new code gives the same figures.
+- 89 automated tests, 37 Qt screen checks and the 10-step self-test pass.
+
 ### Cashier and supervisor screens (December 2026)
 - README screenshots now show what a cashier and a supervisor see, not only the administrator.
 - Fixed: in single-computer mode a cashier's dashboard showed the whole store's takings and other people's sales. It now shows only their own sales, as documented and as the central server already did.

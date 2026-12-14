@@ -35,7 +35,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
             with sqlite3.connect(backup) as restored:
                 self.assertEqual(restored.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(restored.execute("SELECT stock FROM products WHERE id=?", (pid,)).fetchone()[0], 8)
-                self.assertEqual(restored.execute("SELECT total FROM sales").fetchone()[0], 6)
+                self.assertEqual(restored.execute("SELECT total FROM sales").fetchone()[0], 600)  # stored as whole centimes
                 self.assertEqual(restored.execute("SELECT business_date FROM z_reports").fetchone()[0], today)
             db.close_business_day(today, "admin")
             self.assertEqual(db.backup_status()["latest"]["id"], status["latest"]["id"])

@@ -130,6 +130,7 @@ Selling prices include tax. Give each product a **Tax rate (TVA %)** in the prod
 - Each sale stores the tax rate and tax amount per line, after any discount. The register shows "incl. tax" under the total.
 - Receipts print the store address, the tax ID (ICE) and a breakdown per rate: amount excluding tax (HT) and tax (TVA).
 - The Z report lists tax by rate, minus tax on refunds.
+- Amounts are calculated with exact decimal arithmetic, rounded half-up to the centime, and stored as whole centimes. Totals, tax, cash shifts and the Z report therefore always add up exactly, however many sales there are. Unit prices and unit costs keep their full precision (a pack of 24 bought for 50 DH costs 2.0833 DH a piece).
 - Set **Currency code** (for example MAD), **Currency symbol** (DH) and **Show the symbol after the amount** in Settings. Amounts then show as `12.50 DH`.
 
 ### Fast checkout keys
@@ -291,6 +292,7 @@ For a central installation, stop the server first, preserve a copy of the curren
 - The app retains the latest 30 automatic backup files in the local `backups` folder.
 - Local single-PC databases can be restored from Settings. The restore action makes an emergency backup first and asks for confirmation.
 - In central mode, admin backup requests download a consistent database snapshot from the host; central restore is performed on the host with the server stopped.
+- **Upgrading from 3.2 or earlier:** the first start converts stored amounts to whole centimes, once, in a single step. A copy of the database from before the change is kept in `backups` as `before-centimes-<date>.db`. Restoring an older backup converts it the same way. In central mode, update the server and every register together.
 
 ---
 
