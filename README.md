@@ -36,7 +36,12 @@ The application is in [`Retail_POS/`](Retail_POS). See [`Retail_POS/README.md`](
 
 ## Download
 
-Get `RetailPOS-windows-<version>.zip` from the [latest release](https://github.com/IliasJf/retail-pos/releases/latest), unzip it and run `RetailPOS.exe`. No Python needed. First sign-in: `admin` / `admin123`; you will be asked to choose a new password.
+From the [latest release](https://github.com/IliasJf/retail-pos/releases/latest):
+
+- **`RetailPOS-setup-<version>.exe`** (recommended): a setup wizard in English or French. It installs for the current Windows user (no administrator password), adds Start menu and desktop shortcuts and an uninstaller. Run a newer one to update.
+- **`RetailPOS-windows-<version>.zip`**: the portable version; unzip it and run `RetailPOS.exe`.
+
+No Python needed. First sign-in: `admin` / `admin123`; you will be asked to choose a new password. Because the program is not code-signed, Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**.
 
 ## Roadmap
 

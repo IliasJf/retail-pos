@@ -1,6 +1,7 @@
 name: Windows release
 
-# Publishing a GitHub release (for example v3.0.0) builds RetailPOS for Windows and attaches the zip to it.
+# Publishing a GitHub release (for example v3.4.0) builds RetailPOS for Windows, tests it, and attaches
+# the installer (RetailPOS-setup-3.4.0.exe) and the portable zip to the release.
 on:
   release:
     types: [published]
@@ -25,7 +26,7 @@ jobs:
       - name: Run tests before building
         run: python -m pytest -q tests
       - name: Build RetailPOS.exe
-        run: pyinstaller --noconfirm --windowed --name RetailPOS --collect-all cv2 --collect-all barcode main.py
+        run: pyinstaller --noconfirm --windowed --name RetailPOS --icon installer/retailpos.ico --collect-all cv2 --collect-all barcode main.py
       - name: Check the built app really starts (self-test)
         shell: pwsh
         run: |
@@ -34,20 +35,65 @@ jobs:
           $p = Start-Process -FilePath "dist/RetailPOS/RetailPOS.exe" -ArgumentList "--self-test", "`"$report`"" -Wait -PassThru
           if (Test-Path $report) { Get-Content $report } else { Write-Host "No self-test report was written." }
           if ($p.ExitCode -ne 0) { Write-Error "RetailPOS.exe self-test failed (exit $($p.ExitCode))"; exit 1 }
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = "${{ github.event.release.tag_name }}".TrimStart("v")
+          if (-not $version) { $version = "0.0.0-dev" }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DAppVersion=$version" installer\RetailPOS.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem dist-installer
+      - name: Check the installer (install, self-test, update, uninstall)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist-installer\RetailPOS-setup-*.exe | Select-Object -First 1).FullName
+          $data = Join-Path $env:LOCALAPPDATA "RetailPOS"
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data "keep-me.txt") "store data"   # stands in for the shop's database
+          $app = Join-Path $env:LOCALAPPDATA "Programs\Retail POS\RetailPOS.exe"
+          $menu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Retail POS.lnk"
+          $desk = Join-Path ([Environment]::GetFolderPath("Desktop")) "Retail POS.lnk"
+          $failed = 0
+          function Check($name, $ok) { if ($ok) { "PASS $name" } else { "FAIL $name"; $script:failed++ } }
+          function Install { (Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/TASKS=desktopicon" -Wait -PassThru).ExitCode }
+          Check "installs without an administrator password" ((Install) -eq 0)
+          Check "program installed in the user's Programs folder" (Test-Path $app)
+          Check "Start menu shortcut" (Test-Path $menu)
+          Check "desktop shortcut" (Test-Path $desk)
+          $report = Join-Path (Get-Location) "installed-selftest.txt"
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $run = Start-Process $app -ArgumentList "--self-test", "`"$report`"" -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report }
+          Check "installed program passes its self-test" ($run.ExitCode -eq 0)
+          Check "installing again over it (an update) works" ((Install) -eq 0 -and (Test-Path $app))
+          $uninstaller = Join-Path (Split-Path $app) "unins000.exe"
+          Start-Process $uninstaller -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path $app); $i++) { Start-Sleep 1 }
+          Check "uninstall removes the program" (-not (Test-Path $app))
+          Check "uninstall removes the Start menu shortcut" (-not (Test-Path $menu))
+          Check "uninstall keeps the store data" ((Test-Path (Join-Path $data "keep-me.txt")))
+          "RESULT: $failed failed"
+          if ($failed) { exit 1 }
       - name: Package
         shell: pwsh
         run: |
           Copy-Item README.md dist/RetailPOS/
           Copy-Item ../LICENSE dist/RetailPOS/
           Compress-Archive -Path dist/RetailPOS -DestinationPath RetailPOS-windows-${{ github.event.release.tag_name || 'dev' }}.zip
-      - name: Attach the zip to the release
+      - name: Attach the installer and zip to the release
         if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.release.tag_name }}
-          files: Retail_POS/RetailPOS-windows-${{ github.event.release.tag_name }}.zip
+          files: |
+            Retail_POS/dist-installer/RetailPOS-setup-*.exe
+            Retail_POS/RetailPOS-windows-${{ github.event.release.tag_name }}.zip
       - name: Keep the build as a workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: RetailPOS-windows
-          path: Retail_POS/RetailPOS-windows-*.zip
+          path: |
+            Retail_POS/dist-installer/RetailPOS-setup-*.exe
+            Retail_POS/RetailPOS-windows-*.zip

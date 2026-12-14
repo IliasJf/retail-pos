@@ -12,3 +12,4 @@ test_done.txt
 qt_results.txt
 qt_done.txt
 screenshots_log.txt
+dist-installer/

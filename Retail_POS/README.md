@@ -96,7 +96,17 @@ A typical small shop: the owner is the **administrator**, the shift leader is a 
 
 ---
 
-## Single-computer installation (Windows 10/11)
+## Install with the setup wizard (Windows 10/11)
+
+1. Download `RetailPOS-setup-<version>.exe` from the [latest release](https://github.com/IliasJf/retail-pos/releases/latest).
+2. Run it. Windows may show "Windows protected your PC" because the program is not code-signed: choose **More info**, then **Run anyway**.
+3. Follow the wizard (English or French). It installs into `%LOCALAPPDATA%\Programs\Retail POS` for the current Windows user, so no administrator password is needed. It adds a Start menu shortcut and, if you tick it, a desktop shortcut.
+
+- **Updating:** run the setup of the newer version. It closes Retail POS if it is open and replaces the program files.
+- **Uninstalling:** *Settings → Apps → Retail POS → Uninstall*.
+- Installing, updating and uninstalling never touch the store data in `%LOCALAPPDATA%\RetailPOS` (database, backups, product photos).
+
+## Single-computer installation from source (Windows 10/11)
 
 1. Install Python 3.10 or newer from https://www.python.org/downloads/ and enable **Add Python to PATH**.
 2. Extract the project ZIP to a writable folder.
@@ -321,10 +331,10 @@ Health check: `http://127.0.0.1:8000/health` from the host PC.
 ```bat
 pip install -r requirements.txt
 pip install pyinstaller
-pyinstaller --noconfirm --windowed --name RetailPOS --collect-all cv2 --collect-all barcode main.py
+pyinstaller --noconfirm --windowed --name RetailPOS --icon installer\retailpos.ico --collect-all cv2 --collect-all barcode main.py
 ```
 
-The build is created under `dist\RetailPOS\`. Test on the target Windows devices before store use and keep the separate `%LOCALAPPDATA%\RetailPOS` data folder backed up.
+The build is created under `dist\RetailPOS\`. `build_exe.bat` does the same and, when [Inno Setup 6](https://jrsoftware.org/isdl.php) is installed, also builds the setup wizard from `installer\RetailPOS.iss` into `dist-installer\`. Every GitHub release builds both, installs the setup on a clean Windows machine, runs the self-test on the installed program, updates it and uninstalls it before attaching the files. Test on the target Windows devices before store use and keep the separate `%LOCALAPPDATA%\RetailPOS` data folder backed up.
 
 ---
 
