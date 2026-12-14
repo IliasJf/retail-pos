@@ -1,4 +1,5 @@
 """Amounts are stored as whole centimes, and older databases are converted once without changing any figure."""
+import os
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -6,7 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from pos import database as db
+os.environ.setdefault("RETAIL_POS_DATA_DIR", tempfile.mkdtemp(prefix="retailpos_tests_"))  # never the real store data
+from pos import database as db  # noqa: E402
 
 
 def _make_legacy(path):
