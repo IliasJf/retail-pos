@@ -1,6 +1,7 @@
 """Amounts are stored as whole centimes, and older databases are converted once without changing any figure."""
 import sqlite3
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -47,7 +48,7 @@ class CentimesTests(unittest.TestCase):
     def test_amounts_are_stored_as_whole_centimes(self):
         db.open_cash_shift("admin", 100.05)
         self._sell(3)
-        with sqlite3.connect(self.path) as raw:
+        with closing(sqlite3.connect(self.path)) as raw, raw:
             total, tendered, change, tax = raw.execute("SELECT total, amount_tendered, change_due, tax_total FROM sales").fetchone()
             self.assertEqual((total, tendered, change, tax), (30, 100, 70, 5))
             self.assertEqual(raw.execute("SELECT typeof(opening_cash), opening_cash FROM cash_shifts").fetchone(), ("integer", 10005))
@@ -75,7 +76,7 @@ class CentimesTests(unittest.TestCase):
         db.add_expense("Rent", "", 1234.56, "admin")
         before = (db.financial_summary(), db.get_z_report(), db.cash_shift_summary(1), [dict(r) for r in db.list_sales()])
         _make_legacy(self.path)
-        with sqlite3.connect(self.path) as raw:
+        with closing(sqlite3.connect(self.path)) as raw, raw:
             self.assertEqual(raw.execute("SELECT typeof(total) FROM sales LIMIT 1").fetchone()[0], "real")
             gone = raw.execute("SELECT MAX(id) FROM sales WHERE id NOT IN (SELECT sale_id FROM returns)").fetchone()[0]
             raw.execute("DELETE FROM sale_items WHERE sale_id=?", (gone,))
@@ -83,7 +84,7 @@ class CentimesTests(unittest.TestCase):
             highest = raw.execute("SELECT seq FROM sqlite_sequence WHERE name='sales'").fetchone()[0]
         db.initialize()
         db.initialize()  # a second start changes nothing
-        with sqlite3.connect(self.path) as raw:
+        with closing(sqlite3.connect(self.path)) as raw, raw:
             self.assertEqual(raw.execute("SELECT typeof(total) FROM sales LIMIT 1").fetchone()[0], "integer")
             self.assertEqual(raw.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertTrue(list((self.path.parent / "backups").glob("before-centimes-*.db")), "a safety copy is kept")
