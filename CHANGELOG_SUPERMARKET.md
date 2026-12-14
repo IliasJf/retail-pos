@@ -2,6 +2,11 @@
 
 ## Delivered modules
 
+### Demo video and small-screen register (December 2026)
+- A 43-second demo video of the real app (`docs/demo/`), made by `tests/make_demo_frames.py` and `tests/make_demo_video.py`.
+- Fixed: on 1366x768 screens, after a loyalty payment, the cash received box and the change were pushed out of view in the payment panel. They are now pinned above Complete sale and always visible. A screen check covers it.
+- 89 automated tests and 42 Qt screen checks pass.
+
 ### Amounts stored as whole centimes (December 2026)
 - Sale totals, line totals, TVA, cash given and change, loyalty-point payments, refunds, cash shifts, purchases, supplier payments and expenses are stored as whole centimes, so reports add up exactly. Unit prices and unit costs keep full precision.
 - Existing databases are converted once at startup, in one transaction, after a safety copy (`backups/before-centimes-<date>.db`). Receipt numbers carry on where they were.

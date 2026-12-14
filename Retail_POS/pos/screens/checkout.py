@@ -99,7 +99,7 @@ class CheckoutScreen:
         payment_layout.setContentsMargins(0, 0, 0, 14)
         payment_layout.setSpacing(8)
         # The fields scroll on small screens (e.g. 1366x768) instead of being squeezed;
-        # the Complete sale button below always stays visible.
+        # cash received, the change and the Complete sale button below always stay visible.
         payment_scroll = QScrollArea()
         payment_scroll.setObjectName("paymentScroll")
         payment_scroll.setWidgetResizable(True)
@@ -173,15 +173,21 @@ class CheckoutScreen:
         self.cash_received.setDecimals(2)
         self.apply_currency_to_cash_box()
         self.cash_received.valueChanged.connect(self.update_change)
-        summary.addWidget(self.cash_received_label)
-        summary.addWidget(self.cash_received)
         self.quick_cash_row = QGridLayout()
         self.quick_cash_row.setSpacing(6)
         summary.addLayout(self.quick_cash_row)
         self.build_quick_cash_buttons()
         self.change_label = QLabel()
         self.change_label.setObjectName("changeAmount")
-        summary.addWidget(self.change_label)
+        # Pinned under the scrolling fields: the cashier always sees the cash taken and the change,
+        # even after a loyalty payment makes the fields above taller than a small screen.
+        cash_footer = QVBoxLayout()
+        cash_footer.setContentsMargins(18, 4, 18, 4)
+        cash_footer.setSpacing(6)
+        cash_footer.addWidget(self.cash_received_label)
+        cash_footer.addWidget(self.cash_received)
+        cash_footer.addWidget(self.change_label)
+        payment_layout.addLayout(cash_footer)
         self.complete_button = QPushButton()
         self.complete_button.setObjectName("primary")
         self.complete_button.setMinimumHeight(44)

@@ -271,6 +271,35 @@ def _():
     supervisor.close()
 
 
+@step("small screen (1366x768)")
+def _():
+    # Many shop PCs have 1366x768 screens. After a loyalty payment the payment fields get taller;
+    # the amount due, cash received, change and Complete sale must all stay on screen.
+    db.set_setting("loyalty_point_value", "0.10")
+    customer = db.create_customer("Small Screen", "0611111111")
+    with db.connect() as conn:
+        conn.execute("UPDATE customers SET points=500 WHERE id=?", (customer,))
+    small = MainWindow({"id": 1, "username": "admin", "role": "admin"})
+    small.resize(1366, 745); small.show(); small.show_page("checkout")
+    small.refresh_customer_selector()
+    product = db.search_products("")[0]
+    small.scan_input.setText(str(product["barcode"])); small.scan_barcode()
+    small.customer_combo.setCurrentIndex(small.customer_combo.findData(customer))
+    small.points_to_redeem, small.points_rate = 1, 0.10
+    small.refresh_cart(); small.set_cash_received(100)
+    for _ in range(5):
+        app.processEvents()
+
+    def on_screen(widget):
+        top = widget.mapTo(small, widget.rect().topLeft()).y()
+        return widget.isVisible() and top >= 0 and top + widget.height() <= small.height() \
+            and widget.visibleRegion().boundingRect().height() >= widget.height() - 1
+
+    for name in ("total_label", "points_status", "cash_received", "change_label", "complete_button"):
+        check(f"1366x768 with points: {name} fully visible", on_screen(getattr(small, name)))
+    small.close()
+
+
 window.close()
 app.processEvents()
 check("no errors raised inside Qt event handlers", not slot_errors, " || ".join(slot_errors)[:500])
