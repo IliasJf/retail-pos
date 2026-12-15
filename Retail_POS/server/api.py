@@ -159,6 +159,11 @@ class DeliveryNoteBody(BaseModel):
     lines: list[dict]
     delivery_note: str
 
+class DrawerOpenBody(BaseModel):
+    reason: str
+    approver: str = ""
+    password: str = ""
+
 class SupplierPaymentBody(BaseModel):
     amount: float = Field(gt=0)
     note: str = ""
@@ -755,6 +760,14 @@ def delivery_note_receive(body: DeliveryNoteBody, user=Depends(manager_user)):
     try:
         pid, total = db.receive_purchase(body.supplier_id, body.lines, user["username"], 0, body.delivery_note)
         return {"purchase_id": pid, "total": total}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/drawer/open")
+def drawer_open(body: DrawerOpenBody, user=Depends(current_user)):
+    try:
+        return db.record_drawer_open(user["username"], user["role"], body.reason, body.approver or None, body.password or None)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
 

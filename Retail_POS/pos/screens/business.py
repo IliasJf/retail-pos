@@ -196,6 +196,7 @@ class BusinessScreens:
             lines.append(f"Total tax collected  {money(report.get('tax_total', 0))}")
         lines.extend(["", "CASH MOVEMENTS FOR THE DAY",
                       f"Cash in {money(report['cash_in'])}  |  Cash out {money(report['cash_out'])}",
+                      f"Drawer opened with no sale: {report.get('drawer_opens', 0)}",
                       "", "REGISTER SHIFTS CLOSED ON THIS DATE"])
         shifts = report["shifts"]
         for shift in shifts:

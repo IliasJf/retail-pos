@@ -360,6 +360,14 @@ def initialize():
                 if name not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
         _allow_supervisor_role(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS drawer_openings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            shift_id INTEGER,
+            username TEXT NOT NULL,
+            approved_by TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
         conn.execute("""CREATE TABLE IF NOT EXISTS login_failures (
             account TEXT PRIMARY KEY,
             failures INTEGER NOT NULL DEFAULT 0,
@@ -1783,7 +1791,10 @@ def _z_report(conn, business_date, today):
     taxes = [{"rate": float(row["rate"]), "sales_gross": row["sales_gross"], "sales_tax": row["sales_tax"],
               "refund_gross": row["refund_gross"], "refund_tax": row["refund_tax"],
               "net_tax": round_money(to_decimal(row["sales_tax"]) - to_decimal(row["refund_tax"]))} for row in tax_rows]
+    drawer_opens = conn.execute("SELECT COUNT(*) FROM drawer_openings WHERE date(created_at,'localtime')=?",
+                                (business_date,)).fetchone()[0]
     return {
+        "drawer_opens": int(drawer_opens),
         "taxes": taxes, "tax_total": sale_total(row["net_tax"] for row in taxes),
         "id": None, "business_date": business_date, "store": store[0] if store else "Retail POS",
         "closed_at": None, "closed_by": None, "payments": [dict(row) for row in tender_rows],
@@ -1893,7 +1904,32 @@ def cash_shift_summary(shift_id):
         cash_out = conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift_id,)).fetchone()[0]
         cash_refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0)/100.0 FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift_id,)).fetchone()[0]
         expected = round(float(shift["opening_cash"])+float(cash_sales)+float(cash_in)-float(cash_out)-float(cash_refunds), 2)
-        return {"shift": shift, "cash_sales": float(cash_sales), "cash_in": float(cash_in), "cash_out": float(cash_out), "cash_refunds": float(cash_refunds), "expected_cash": expected}
+        drawer_opens = conn.execute("SELECT COUNT(*) FROM drawer_openings WHERE shift_id=?", (shift_id,)).fetchone()[0]
+        return {"shift": shift, "cash_sales": float(cash_sales), "cash_in": float(cash_in), "cash_out": float(cash_out), "cash_refunds": float(cash_refunds), "expected_cash": expected,
+                "drawer_opens": int(drawer_opens)}
+
+
+def record_drawer_open(cashier, role, reason, approver=None, password=None):
+    """Open the drawer with no sale: managers directly, cashiers with a different manager's password."""
+    reason = str(reason or "").strip()[:120]
+    if network.enabled():
+        return network.request("POST", "/drawer/open", json_data={"reason": reason, "approver": approver or "", "password": password or ""})
+    if not reason:
+        raise ValueError("Enter why the drawer is opened.")
+    if role in MANAGER_ROLES:
+        approved_by = cashier
+    elif approver and password:
+        approved_by = _verify_supervisor(cashier, approver, password)
+    else:
+        raise ValueError("Approval requires a different active administrator or supervisor.")
+    shift = active_shift(cashier)
+    shift_id = shift["id"] if shift else None
+    with connect() as conn:
+        conn.execute("INSERT INTO drawer_openings(shift_id,username,approved_by,reason) VALUES(?,?,?,?)",
+                     (shift_id, cashier, approved_by, reason))
+        details = reason + (f"; approved by {approved_by}" if approved_by != cashier else "")
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (cashier, "DRAWER_OPEN", details))
+    return {"ok": True, "approved_by": approved_by, "shift_id": shift_id}
 
 
 def close_cash_shift(cashier, counted_cash):

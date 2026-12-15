@@ -63,6 +63,7 @@ class CashScreen:
                     f"OPEN SHIFT #{shift['id']} · {self.current_user['username']}\n"
                     f"Opening float: {money(shift['opening_cash'])} · Expected cash now: {money(summary['expected_cash'])}\n"
                     f"Cash sales: {money(summary['cash_sales'])} · Cash in: {money(summary['cash_in'])} · Cash out/refunds: {money(summary['cash_out'] + summary['cash_refunds'])}"
+                    f" · Drawer opened with no sale: {summary.get('drawer_opens', 0)}"
                 )
             else:
                 self.cash_status.setText(self.t("No open shift for this user. Open a shift and enter the starting cash float before selling."))
