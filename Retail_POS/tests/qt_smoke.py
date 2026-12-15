@@ -276,7 +276,8 @@ def _():
     supervisor = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
     supervisor.show(); app.processEvents()
     pages = set(supervisor.page_map)
-    check("supervisor gets register, returns, reports and Z report pages", pages == {"dashboard", "checkout", "cash", "returns", "reports", "settings"},
+    check("supervisor gets home, register, returns, reports, delivery notes and Z report pages",
+          pages == {"home", "dashboard", "checkout", "cash", "returns", "reports", "delivery", "settings"},
           ", ".join(sorted(pages)))
     check("supervisor changes prices directly", "Override selected price" in [b.text() for b in supervisor.findChildren(QPushButton)])
     check("supervisor role shown in the sidebar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
@@ -390,6 +391,34 @@ def _():
     network.set_local_preference("touch_mode", False)
     window.apply_touch_mode(); app.processEvents()
     check("touch mode off hides the pad again", not window.touch_panel.isVisible() and window.shortcut_help.isVisible())
+
+
+@step("home screen")
+def _():
+    db.create_user("cashier7", "password123", "cashier")
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); app.processEvents()
+    check("the till opens on the home screen", till.pages.currentIndex() == till.page_indices["home"])
+    keys = [key for key, _, _ in till.home_tiles()]
+    check("cashier tiles: no refund, no delivery notes",
+          keys == ["checkout", "price_check", "receipt_lookup", "cash", "open_drawer", "lock", "logout"], ", ".join(keys))
+    check("tiles are numbered in order", [b.property("tileNumber") for b in till.home_buttons] == list(range(1, 8)))
+    check("home status line shows the cashier", "Cashier: cashier7" in till.home_status.text(), till.home_status.text())
+    QTest.keyClick(till.page_map["home"], Qt.Key_1); app.processEvents()
+    check("key 1 opens Sell", till.pages.currentIndex() == till.page_indices["checkout"])
+    till.show_page("home"); app.processEvents()
+    QTest.keyClick(till.page_map["home"], Qt.Key_Return); app.processEvents()
+    check("Enter opens Sell", till.pages.currentIndex() == till.page_indices["checkout"])
+    till.show_page("home"); app.processEvents()
+    QTest.keyClick(till.page_map["home"], Qt.Key_4); app.processEvents()
+    check("key 4 is the 4th tile shown (Cash management for a cashier)", till.pages.currentIndex() == till.page_indices["cash"])
+    till.close()
+    boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    boss.show(); app.processEvents()
+    keys = [key for key, _, _ in boss.home_tiles()]
+    check("supervisor sees all nine tiles",
+          keys == ["checkout", "price_check", "returns", "receipt_lookup", "delivery", "cash", "open_drawer", "lock", "logout"], ", ".join(keys))
+    boss.close()
 
 
 @step("small screen (1366x768)")

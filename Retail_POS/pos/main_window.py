@@ -21,6 +21,7 @@ from .theme import STYLESHEET
 from . import network
 from .scale_barcodes import decode_scale_barcode, parse_prefix_rules
 from .screens.dashboard import DashboardScreen
+from .screens.home import HomeScreen
 from .screens.checkout import CheckoutScreen
 from .screens.stock import StockScreens
 from .screens.business import BusinessScreens
@@ -28,7 +29,7 @@ from .screens.cash import CashScreen
 from .screens.system import SystemScreens
 
 
-class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens, CashScreen, SystemScreens, QMainWindow):
+class MainWindow(HomeScreen, DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens, CashScreen, SystemScreens, QMainWindow):
     def __init__(self, current_user):
         super().__init__()
         self.current_user = current_user
@@ -53,8 +54,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self._translate_ui()
         self.apply_touch_mode()
         self.refresh_all()
-        if not self.is_admin():
-            self.show_page("checkout")
+        self.show_page("home")
         # Cashiers need an opening float before their first sale in a shift.
         QTimer.singleShot(250, self.ensure_cash_shift)
         QTimer.singleShot(1800, self.maybe_auto_backup)
@@ -85,9 +85,9 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         """Pages this user may open, or None for every page (administrator)."""
         if self.is_admin():
             return None
-        pages = {"dashboard", "checkout", "cash", "settings"}
+        pages = {"home", "dashboard", "checkout", "cash", "settings"}
         if self.is_manager():
-            pages |= {"returns", "reports"}
+            pages |= {"returns", "reports", "delivery"}
         return pages
 
     def role_label(self, role=None):
@@ -127,7 +127,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.navigation_scroll.setWidget(navigation)
         side.addWidget(self.navigation_scroll, 1)
         groups = [
-            ("nav_store", ["dashboard", "checkout", "cash", "returns"]),
+            ("nav_store", ["home", "dashboard", "checkout", "cash", "returns"]),
             ("nav_stock", ["products", "inventory", "stocktake", "expiry", "labels"]),
             ("nav_business", ["customers", "suppliers", "purchases", "reports", "finance"]),
             ("nav_system", ["activity", "users", "settings"]),
@@ -182,7 +182,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.page_title = QLabel(); self.page_title.setObjectName("pageTitle"); content.addWidget(self.page_title)
         self.pages = QStackedWidget(); content.addWidget(self.pages, 1)
         self.page_map = {}
-        self._make_dashboard(); self._make_checkout(); self._make_cash()
+        self._make_dashboard(); self._make_checkout(); self._make_cash(); self._make_home()
         if self.is_manager():
             self._make_returns(); self._make_reports()
         if self.is_admin():
@@ -190,7 +190,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self._make_finance(); self._make_labels(); self._make_activity(); self._make_users()
         self._make_settings()
         self.page_indices = {}
-        for key in ["dashboard", "checkout", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
+        for key in ["home", "dashboard", "checkout", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
             if key in self.page_map:
                 self.page_indices[key] = self.pages.count()
                 self.pages.addWidget(self.page_map[key])
@@ -366,6 +366,8 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
                 heading.setChecked(True)
                 break
         self.navigation_scroll.ensureWidgetVisible(self.nav_buttons[key])
+        if key == "home":
+            self.refresh_home()
         if key == "checkout":
             self.refresh_cart()
             self.refresh_till_status()

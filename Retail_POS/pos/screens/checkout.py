@@ -374,7 +374,10 @@ class CheckoutScreen:
         else:
             parts.append(html.escape(self.t("Single computer")))
         parts.append(f"Retail POS {VERSION}")
-        self.till_status.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts))
+        text = "&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts)
+        self.till_status.setText(text)
+        if hasattr(self, "home_status"):
+            self.home_status.setText(text)
 
     # --- Touch mode ----------------------------------------------------------
     def _make_touch_panel(self):
