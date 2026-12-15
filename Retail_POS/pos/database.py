@@ -1757,6 +1757,7 @@ def list_delivery_notes(limit=100):
         return network.request("GET", "/delivery-notes", params={"limit": limit})
     with connect() as conn:
         return conn.execute("""SELECT p.id,p.supplier_name,p.delivery_note,p.total,p.created_by,p.created_at,
+                                      datetime(p.created_at,'localtime') AS received_at,
                                       (SELECT COUNT(*) FROM purchase_items i WHERE i.purchase_id=p.id) AS line_count
                                FROM purchases p WHERE p.delivery_note<>'' ORDER BY p.id DESC LIMIT ?""", (int(limit),)).fetchall()
 

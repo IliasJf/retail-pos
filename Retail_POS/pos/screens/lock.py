@@ -6,6 +6,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QFrame, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from .. import database as db
+from .. import network
 
 
 class LockOverlay(QWidget):
@@ -40,12 +41,17 @@ class LockOverlay(QWidget):
         self.unlock_button = QPushButton()
         self.unlock_button.setObjectName("primary")
         self.unlock_button.clicked.connect(self.try_unlock)
+        # Only offered when the server cannot be reached, so a till is never stuck behind its lock screen.
+        self.logout_button = QPushButton()
+        self.logout_button.setObjectName("secondary")
+        self.logout_button.clicked.connect(self.window_.logout)
+        self.logout_button.hide()
         self.user_label = QLabel()
         self.user_label.setObjectName("fieldLabel")
         self.password_label = QLabel()
         self.password_label.setObjectName("fieldLabel")
         for widget in (self.title, self.subtitle, self.user_label, self.username, self.password_label, self.password,
-                       self.error, self.unlock_button):
+                       self.error, self.unlock_button, self.logout_button):
             layout.addWidget(widget)
         outer.addWidget(card)
         self.hide()
@@ -59,6 +65,8 @@ class LockOverlay(QWidget):
         self.user_label.setText(t("Username"))
         self.password_label.setText(t("Password"))
         self.unlock_button.setText(t("Unlock"))
+        self.logout_button.setText(t("logout"))
+        self.logout_button.hide()
         self.username.setText(name)
         self.password.clear()
         self.error.clear()
@@ -70,6 +78,12 @@ class LockOverlay(QWidget):
     def try_unlock(self):
         try:
             db.unlock_till(self.window_.current_user["username"], self.username.text(), self.password.text())
+        except network.ServerUnreachable:
+            self.password.clear()
+            self.error.setText(self.window_.t("The server can't be reached, so the password can't be checked. "
+                                              "Try again, or log out (the ticket in progress will be lost)."))
+            self.logout_button.show()
+            return
         except Exception as exc:
             self.password.clear()
             self.error.setText(self.window_.t(str(exc)))

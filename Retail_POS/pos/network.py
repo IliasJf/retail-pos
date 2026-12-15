@@ -63,6 +63,10 @@ def set_token(token):
     _TOKEN = token
 
 
+class ServerUnreachable(RuntimeError):
+    """No answer from the server (network down, server off, timeout), as opposed to the server refusing."""
+
+
 def request(method, path, *, json_data=None, params=None, timeout=15, raw=False):
     base = get_server_url()
     if not base:
@@ -73,6 +77,8 @@ def request(method, path, *, json_data=None, params=None, timeout=15, raw=False)
     try:
         response = requests.request(method, base + path, json=json_data, params=params, headers=headers, timeout=timeout)
         response.raise_for_status()
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        raise ServerUnreachable(f"Cannot reach the POS server: {exc}") from exc
     except requests.RequestException as exc:
         detail = ""
         try:

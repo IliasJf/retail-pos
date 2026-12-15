@@ -491,7 +491,19 @@ def _():
     till.lock_till(); till.lock_overlay.password.setText("password123"); till.lock_overlay.unlock_button.click(); app.processEvents()
     check("the cashier unlocks with their own password; the user box was reset to them",
           not till.is_locked() and till.lock_overlay.username.text() == "cashier7")
-    till.clear_checkout(); till.close()
+    till.clear_checkout()
+    from unittest.mock import patch
+    from pos import network
+    till.lock_till(); app.processEvents()
+    check("Log out is not offered while the server answers", not till.lock_overlay.logout_button.isVisible())
+    with patch.object(db, "unlock_till", side_effect=network.ServerUnreachable("Cannot reach the POS server: refused")):
+        till.lock_overlay.password.setText("password123"); till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("server unreachable: says so and offers Log out",
+          till.is_locked() and till.lock_overlay.logout_button.isVisible() and "server" in till.lock_overlay.error.text().lower(),
+          till.lock_overlay.error.text())
+    till.lock_overlay.logout_button.click(); app.processEvents()
+    check("Log out from the lock screen closes the till", not till.isVisible())
+    till.close()
 
 
 @step("open drawer with no sale")

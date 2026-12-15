@@ -62,6 +62,29 @@ class TillLockTests(unittest.TestCase):
         self.assertEqual(request.call_args[0][:2], ("POST", "/auth/check"))
 
 
+class ServerUnreachableTests(unittest.TestCase):
+    """The lock screen offers Log out only when the server cannot be reached, not when it refuses."""
+
+    def test_no_connection_raises_server_unreachable(self):
+        import requests
+        with patch.object(network, "get_server_url", return_value="http://pos.test:8000"), \
+             patch.object(requests, "request", side_effect=requests.ConnectionError("refused")):
+            with self.assertRaises(network.ServerUnreachable):
+                network.request("POST", "/till/unlock", json_data={})
+
+    def test_server_refusal_is_not_unreachable(self):
+        import requests
+        response = requests.Response()
+        response.status_code = 400
+        response._content = b'{"detail": "Wrong password."}'
+        with patch.object(network, "get_server_url", return_value="http://pos.test:8000"), \
+             patch.object(requests, "request", return_value=response):
+            with self.assertRaises(RuntimeError) as raised:
+                network.request("POST", "/till/unlock", json_data={})
+        self.assertNotIsInstance(raised.exception, network.ServerUnreachable)
+        self.assertEqual(str(raised.exception), "Wrong password.")
+
+
 class TillLockServerTests(unittest.TestCase):
     def setUp(self):
         try:

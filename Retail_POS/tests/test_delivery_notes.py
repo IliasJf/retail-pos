@@ -36,6 +36,26 @@ class DeliveryNoteTests(unittest.TestCase):
         note = db.list_delivery_notes()[0]
         self.assertEqual((note["delivery_note"], note["supplier_name"], note["line_count"]), ("BL-0042", "Depot", 1))
 
+    def test_received_time_is_local(self):
+        import time
+        old = os.environ.get("TZ")
+        os.environ["TZ"] = "Etc/GMT-1"  # UTC+1, as in Morocco
+        time.tzset()
+        try:
+            self.receive(self.depot, "BL-9")
+            note = db.list_delivery_notes()[0]
+            with db.connect() as conn:
+                stored = conn.execute("SELECT created_at FROM purchases WHERE id=?", (note["id"],)).fetchone()[0]
+            from datetime import datetime, timedelta
+            self.assertEqual(datetime.fromisoformat(note["received_at"]),
+                             datetime.fromisoformat(stored) + timedelta(hours=1))
+        finally:
+            if old is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old
+            time.tzset()
+
     def test_same_note_twice_for_same_supplier_is_refused(self):
         self.receive(self.depot, "BL-7")
         with self.assertRaisesRegex(ValueError, "already received"):

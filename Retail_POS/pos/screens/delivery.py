@@ -69,7 +69,7 @@ class DeliveryScreen:
             self.delivery_supplier.setCurrentIndex(self.delivery_supplier.findData(current))
         self.delivery_message.setText("" if suppliers else self.t("Add a supplier in Suppliers first (administrator)."))
         self._fill_table(self.delivery_history, notes, lambda r: [
-            str(r["created_at"])[:16], r["delivery_note"], r["supplier_name"], str(r["line_count"]), money(r["total"]), r["created_by"]])
+            str(r["received_at"])[:16], r["delivery_note"], r["supplier_name"], str(r["line_count"]), money(r["total"]), r["created_by"]])
         self.refresh_delivery_lines()
 
     def delivery_scan(self):

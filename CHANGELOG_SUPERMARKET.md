@@ -2,6 +2,10 @@
 
 ## Delivered modules
 
+### Fixes after 3.6.0 (not released yet)
+- Delivery notes show the time they were received in the store's local time (they were one hour behind in Morocco).
+- With a central server, if the server cannot be reached while a till is locked, the lock screen says so and offers Log out, so the till is never stuck. A server that refuses the password still keeps the till locked.
+
 ### Till workflow: home screen, lock, drawer, delivery notes (3.6.0, December 2026)
 - One menu: the till opens on a home screen with ten numbered tiles (Sell, Price check, Refund, Receipt lookup, Delivery notes, Cash management, Open drawer, Lock, More, Log out), filtered by role. Keys 1–9, 0 and Enter. The left-hand menu is gone; More opens the other pages as tiles, and every page has a top bar with Home (F10).
 - Lock the till (Ctrl+L): the same cashier or a supervisor unlocks; the ticket is kept; attempts count toward the sign-in lockout; logged. In central-server mode unlocking checks the password without signing anyone in (`POST /auth/check`, `/till/lock`, `/till/unlock`).

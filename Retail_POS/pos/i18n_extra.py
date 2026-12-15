@@ -118,6 +118,7 @@ EN = {
     "Dashboard, reports, settings and other pages": "Dashboard, reports, settings and other pages",
     "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.",
     "Press a tile's number, or Esc to go back.": "Press a tile's number, or Esc to go back.",
+    "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).": "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).",
 }
 
 FR = {
@@ -534,6 +535,7 @@ FR = {
     "Dashboard, reports, settings and other pages": "Tableau de bord, rapports, paramètres et autres pages",
     "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "Appuyez sur le numéro d'une tuile (0 pour la 10e), ou sur Entrée pour vendre. F10 revient ici depuis n'importe quelle page.",
     "Press a tile's number, or Esc to go back.": "Appuyez sur le numéro d'une tuile, ou sur Échap pour revenir.",
+    "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).": "Le serveur est injoignable, le mot de passe ne peut pas être vérifié. Réessayez, ou déconnectez-vous (le ticket en cours sera perdu).",
 }
 
 AR = {
@@ -949,4 +951,5 @@ AR = {
     "Dashboard, reports, settings and other pages": "لوحة التحكم والتقارير والإعدادات وصفحات أخرى",
     "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "اضغط رقم الخانة (0 للعاشرة)، أو Enter للبيع. يعيدك F10 إلى هنا من أي صفحة.",
     "Press a tile's number, or Esc to go back.": "اضغط رقم الخانة، أو Esc للرجوع.",
+    "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).": "لا يمكن الوصول إلى الخادم، لذا لا يمكن التحقق من كلمة المرور. حاول مرة أخرى، أو سجّل الخروج (ستضيع التذكرة الجارية).",
 }
