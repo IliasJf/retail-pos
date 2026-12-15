@@ -154,6 +154,11 @@ class PurchaseBody(BaseModel):
     username: str
     paid_amount: float = Field(default=0, ge=0)
 
+class DeliveryNoteBody(BaseModel):
+    supplier_id: int
+    lines: list[dict]
+    delivery_note: str
+
 class SupplierPaymentBody(BaseModel):
     amount: float = Field(gt=0)
     note: str = ""
@@ -734,6 +739,23 @@ def purchase_receive(body: PurchaseBody, user=Depends(admin_user)):
         pid, total = db.receive_purchase(body.supplier_id, body.lines, user["username"], body.paid_amount)
         return {"purchase_id": pid, "total": total}
     except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/delivery-notes")
+def delivery_notes(limit: int = 100, user=Depends(manager_user)):
+    return [dict(r) for r in db.list_delivery_notes(limit)]
+
+
+@app.post("/delivery-notes")
+def delivery_note_receive(body: DeliveryNoteBody, user=Depends(manager_user)):
+    # Supervisors and administrators receive goods against a delivery note; nothing is paid here.
+    if not body.delivery_note.strip():
+        raise HTTPException(400, "Enter the delivery note number.")
+    try:
+        pid, total = db.receive_purchase(body.supplier_id, body.lines, user["username"], 0, body.delivery_note)
+        return {"purchase_id": pid, "total": total}
+    except ValueError as exc:
         raise HTTPException(400, str(exc))
 
 
