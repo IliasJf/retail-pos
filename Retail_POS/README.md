@@ -151,12 +151,32 @@ Selling prices include tax. Give each product a **Tax rate (TVA %)** in the prod
 | F2 | Change the quantity of the selected line |
 | F3 | Find a product by name (also opens when you type a name instead of a barcode) |
 | F4 | Cash received = exact total |
+| F6 | Price check: price, TVA, stock and offers, without adding to the ticket |
 | Delete | Remove the selected line |
 | F8 / F9 | Hold / resume a sale |
 | F12 | Complete the sale |
 | Esc | Clear the scan box |
 
 Type `12*` before a barcode to add 12 at once. Quick cash buttons (Settings → Quick cash buttons, for example `20,50,100,200`) fill in the cash received. Unknown barcodes and stock problems appear under the scan box with a beep instead of a pop-up, so the next scan is never blocked.
+
+### When a product can't be sold
+
+Instead of a bare "not available", the register says why, in a banner above the ticket:
+
+| Reason | What the banner offers |
+|---|---|
+| The product is switched off for sale | **Switch on for sale** |
+| The system shows no stock, or less than the quantity scanned | **Correct the stock**: enter the quantity counted on the shelf |
+| Everything in stock is past its expiry date | Nothing to fix at the till: take it off the shelf and write it off in **Expiry & Batches** |
+
+A supervisor or administrator signed in at the till fixes it straight away. A cashier can press the button too; a different supervisor or administrator then enters their password to approve. Each fix is written to the activity log (`SALE_FIX`) and a stock correction is recorded as a stock adjustment. The item is then added to the ticket.
+
+### Price check, status line and touch mode
+
+- **Price check (F6)** shows a product's price, TVA rate, category, stock (and expired stock) and current offers, and whether it can be sold, without adding it to the ticket. **Add to ticket** adds it.
+- The **status line** at the top of the register shows the till's name, the cashier, the open shift, whether the central server is reachable (checked every 30 seconds) and the app version.
+- **Touch mode** (Settings → This register → Touch screen) adds a number pad and large buttons under the ticket: scan or type a code, cash received, quantity, price check, hold, resume, receipt lookup, cancel item and cancel ticket. The pad types into the scan box or into cash received.
+- The till's name and touch mode are saved on each computer separately (Settings → This register).
 
 ### Receipt printer and cash drawer
 

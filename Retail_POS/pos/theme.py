@@ -36,6 +36,21 @@ QLabel#fieldLabel { font-size:12px; color:#5b7164; }
 QLabel#checkoutTotal { font-size:38px; font-weight:700; color:#174b34; }
 QLabel#changeAmount { color:#276b46; font-size:14px; font-weight:600; }
 QLabel#checkoutError { color:#a33d36; font-size:12px; }
+QLabel#tillStatus { color:#4d6656; font-size:12px; }
+QWidget[touch="true"] QPushButton { min-height:40px; font-size:14px; padding:4px 8px; }
+QFrame#touchPanel QPushButton { padding:2px 4px; font-size:13px; }
+QFrame#touchPanel QPushButton#keypad { font-size:22px; }
+QFrame#touchPanel QPushButton#keypadEnter { font-size:16px; }
+QPushButton#touchAction { background:#ffffff; border:1px solid #d3dfd7; }
+QPushButton#touchTarget { background:#1c6847; border-color:#1c6847; color:#ffffff; font-weight:600; }
+QFrame#touchPanel { background:#eef3f0; border-radius:10px; }
+QPushButton#keypad { background:#ffffff; border:1px solid #d3dfd7; border-radius:8px; min-height:40px; min-width:54px;
+    font-size:20px; font-weight:600; color:#193c2c; }
+QPushButton#keypad:pressed { background:#dfeee4; }
+QPushButton#keypadEnter { background:#1c6847; border-color:#1c6847; color:#ffffff; border-radius:8px; min-height:42px;
+    font-size:17px; font-weight:600; }
+QFrame#saleProblem { background:#fff6e8; border:1px solid #f0d9b0; border-radius:8px; }
+QLabel#saleProblemText { color:#6b4410; font-size:13px; font-weight:600; }
 QLineEdit, QComboBox, QDoubleSpinBox, QSpinBox, QDateEdit {
     background:#ffffff; border:1px solid #dbe5df; border-radius:7px; padding:8px;
     min-height:20px; selection-background-color:#d6eadc; selection-color:#193c2c;

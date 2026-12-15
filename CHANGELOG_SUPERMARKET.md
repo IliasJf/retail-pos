@@ -2,6 +2,15 @@
 
 ## Delivered modules
 
+### Clearer register for cashiers (3.5.0, December 2026)
+- When a scanned product can't be sold, the register now says why: switched off for sale, no stock (or not enough), or everything in stock past its expiry date. A supervisor or administrator can switch it on or correct the stock from the banner at the till; a cashier gets a different supervisor's approval. Fixes are logged and stock corrections recorded as adjustments. Works on a single computer and through the central server (`GET /products/sale-status`, `POST /products/{id}/sale-fix`).
+- Price check (F6): price, TVA, stock, expired stock, offers and whether the product can be sold, without touching the ticket.
+- Status line on the register: till name, cashier, open shift, central server reachable or not, app version.
+- Touch mode for touch-screen tills: number pad and large buttons for scan, cash, quantity, price check, hold, resume, receipt lookup, cancel item and cancel ticket.
+- The release build now stops if the release tag and the version in the code differ.
+- Also in this release: the small-screen fix for cash received and change (below).
+- 100 automated tests, 64 Qt screen checks and the 10-step self-test pass.
+
 ### Demo video and small-screen register (December 2026)
 - A 43-second demo video of the real app (`docs/demo/`), made by `tests/make_demo_frames.py` and `tests/make_demo_video.py`.
 - Fixed: on 1366x768 screens, after a loyalty payment, the cash received box and the change were pushed out of view in the payment panel. They are now pinned above Complete sale and always visible. A screen check covers it.

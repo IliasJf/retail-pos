@@ -61,7 +61,11 @@ class SystemScreens:
         change_password_button.setObjectName("secondary")
         change_password_button.clicked.connect(self.change_own_password)
         form.addRow(change_password_button)
-        # Receipt printer and cash drawer are saved on this computer only.
+        # This register's name, touch mode, receipt printer and cash drawer are saved on this computer only.
+        self.till_name_input = QLineEdit(self.till_name())
+        self.till_name_input.setMaxLength(40)
+        self.touch_mode_checkbox = self._tt(QCheckBox(), "Touch screen: number pad and large buttons on the register")
+        self.touch_mode_checkbox.setChecked(self.touch_mode_enabled())
         self.printer_box = QComboBox(); self.printer_box.addItem("", "")
         self._tt(self.printer_box, "Ask every time (print dialog)", ("setItemText", 0))
         for name in printing.available_printers():
@@ -79,10 +83,12 @@ class SystemScreens:
         self.auto_print_checkbox.setChecked(printing.auto_print())
         self.drawer_checkbox = self._tt(QCheckBox(), "Open the cash drawer on cash sales (drawer connected to the receipt printer)")
         self.drawer_checkbox.setChecked(printing.drawer_enabled())
-        save_printer = self._tt(QPushButton(), "Save printer settings"); save_printer.setObjectName("secondary")
+        save_printer = self._tt(QPushButton(), "Save this register's settings"); save_printer.setObjectName("secondary")
         save_printer.clicked.connect(self.save_printer_settings)
         test_drawer = self._tt(QPushButton(), "Test cash drawer"); test_drawer.clicked.connect(self.test_cash_drawer)
-        form.addRow(self._tt(QLabel(), "This register's printer"))
+        form.addRow(self._tt(QLabel(), "This register"))
+        form.addRow(self._tt(QLabel(), "Name of this till"), self.till_name_input)
+        form.addRow(self.touch_mode_checkbox)
         form.addRow(self._tt(QLabel(), "Receipt printer"), self.printer_box)
         form.addRow(self._tt(QLabel(), "Paper width"), self.receipt_width_box)
         form.addRow(self.auto_print_checkbox)
@@ -193,6 +199,10 @@ class SystemScreens:
         QMessageBox.information(self, self.t("app"), self.t("Password updated."))
 
     def save_printer_settings(self):
+        network.set_local_preference("till_name", self.till_name_input.text().strip())
+        network.set_local_preference("touch_mode", self.touch_mode_checkbox.isChecked())
+        self.apply_touch_mode()
+        self.refresh_till_status()
         printing.save_preferences(self.printer_box.currentData(), self.receipt_width_box.currentData(),
                                   self.auto_print_checkbox.isChecked(), self.drawer_checkbox.isChecked())
         if self.auto_print_checkbox.isChecked() and not self.printer_box.currentData():

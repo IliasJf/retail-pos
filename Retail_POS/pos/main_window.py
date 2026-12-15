@@ -51,6 +51,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self._build_ui()
         self._building = False
         self._translate_ui()
+        self.apply_touch_mode()
         self.refresh_all()
         if not self.is_admin():
             self.show_page("checkout")
@@ -367,6 +368,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
         self.navigation_scroll.ensureWidgetVisible(self.nav_buttons[key])
         if key == "checkout":
             self.refresh_cart()
+            self.refresh_till_status()
             self.scan_input.setFocus()
         if key == "products": self.refresh_products()
         elif key == "inventory": self.refresh_inventory()
@@ -396,6 +398,7 @@ class MainWindow(DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens,
             self.refresh_products(); self.refresh_inventory(); self.refresh_stocktake(); self.refresh_expiry(); self.refresh_users()
             self.refresh_customers(); self.refresh_suppliers(); self.refresh_purchases(); self.refresh_finance(); self.refresh_labels(); self.refresh_activity()
         self.refresh_cash()
+        self.refresh_till_status()
 
     def _fill_table(self, table, rows, formatter):
         table.setRowCount(len(rows))

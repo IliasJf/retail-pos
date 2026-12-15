@@ -2,7 +2,7 @@
 import uuid
 import csv
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from PySide6.QtCore import Qt, QDate, QTimer, QUrl
 from PySide6.QtGui import QPixmap, QIcon, QTextDocument, QKeySequence, QShortcut
@@ -15,13 +15,16 @@ from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, Q
 from .. import database as db
 from ..auth import ChangePasswordDialog
 from ..i18n import TRANSLATIONS
-from ..dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog
+from ..dialogs import ProductDialog, UserDialog, ReceiptDialog, PromotionDialog, SupervisorApprovalDialog, PriceCheckDialog
 from ..images import save_product_image, absolute_image_path, remove_product_image
 from ..paths import BACKUP_DIR
 from ..receipts import format_receipt, money, currency_symbol
 from .. import receipts
 from ..theme import STYLESHEET
 from .. import network
+from ..version import VERSION
+import html
+import platform
 from ..scale_barcodes import decode_scale_barcode, parse_prefix_rules
 from ..checkout_input import parse_quick_cash, parse_scan_entry
 from .. import printing
@@ -39,6 +42,15 @@ class CheckoutScreen:
         layout = QVBoxLayout(sale_area)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+        # One line like a store till's header: which till, who, the shift, the server and the version.
+        self.till_status = QLabel()
+        self.till_status.setObjectName("tillStatus")
+        self.till_status.setTextFormat(Qt.RichText)
+        layout.addWidget(self.till_status)
+        self.server_ok = True
+        self.till_status_timer = QTimer(page)
+        self.till_status_timer.timeout.connect(self.check_server_and_refresh_status)
+        self.till_status_timer.start(30000)
         scan_row = QHBoxLayout()
         self.scan_input = QLineEdit()
         self.scan_input.setClearButtonEnabled(True)
@@ -51,6 +63,9 @@ class CheckoutScreen:
         scan_row.addWidget(self.scan_input, 1)
         scan_row.addWidget(self.scan_button)
         scan_row.addWidget(self.search_button)
+        self.price_check_button = self._tt(QPushButton(), "Price check (F6)")
+        self.price_check_button.clicked.connect(self.open_price_check)
+        scan_row.addWidget(self.price_check_button)
         layout.addLayout(scan_row)
         # Scan problems are shown here instead of a pop-up, so the next scan is never blocked.
         self.scan_error = QLabel()
@@ -58,11 +73,34 @@ class CheckoutScreen:
         self.scan_error.setWordWrap(True)
         self.scan_error.setVisible(False)
         layout.addWidget(self.scan_error)
-        self.shortcut_help = self._tt(QLabel(), "F1 scan · F2 quantity · F3 find · F4 exact cash · Del remove line · F8 hold · F9 resume · F12 pay · 12*barcode adds 12")
+        # A product that exists but cannot be sold: say why, and let a manager fix it at this till.
+        self.sale_problem = QFrame()
+        self.sale_problem.setObjectName("saleProblem")
+        problem_row = QHBoxLayout(self.sale_problem)
+        problem_row.setContentsMargins(12, 8, 8, 8)
+        self.sale_problem_text = QLabel()
+        self.sale_problem_text.setObjectName("saleProblemText")
+        self.sale_problem_text.setWordWrap(True)
+        problem_row.addWidget(self.sale_problem_text, 1)
+        self.sale_fix_button = QPushButton()
+        self.sale_fix_button.setObjectName("secondary")
+        self.sale_fix_button.clicked.connect(self.fix_sale_problem)
+        problem_row.addWidget(self.sale_fix_button)
+        dismiss = QToolButton()
+        dismiss.setText("×")
+        dismiss.setToolTip(self.t("close"))
+        dismiss.clicked.connect(self.hide_sale_problem)
+        problem_row.addWidget(dismiss)
+        self.sale_problem.setVisible(False)
+        self.sale_problem_status = None
+        layout.addWidget(self.sale_problem)
+        self.shortcut_help = self._tt(QLabel(), "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay · 12*barcode adds 12")
         self.shortcut_help.setObjectName("fieldLabel")
         self.shortcut_help.setWordWrap(True)
         layout.addWidget(self.shortcut_help)
-        tools = QHBoxLayout()
+        self.tools_bar = QWidget()
+        tools = QHBoxLayout(self.tools_bar)
+        tools.setContentsMargins(0, 0, 0, 0)
         self.hold_sale_button = QPushButton()
         self.hold_sale_button.clicked.connect(self.hold_sale)
         self.resume_sale_button = QPushButton()
@@ -76,7 +114,7 @@ class CheckoutScreen:
         tools.addWidget(self.resume_sale_button)
         tools.addWidget(receipt_lookup)
         tools.addStretch()
-        layout.addLayout(tools)
+        layout.addWidget(self.tools_bar)
         layout.addWidget(self.held_sale_status)
         self.cart_table = self._new_table(["Photo", "Barcode", "Product", "Qty", "Unit price", "Subtotal", "Actions"])
         header = self.cart_table.horizontalHeader()
@@ -90,7 +128,9 @@ class CheckoutScreen:
         self.cart_table.verticalHeader().setDefaultSectionSize(64)
         self.cart_table.setSelectionMode(QAbstractItemView.SingleSelection)
         layout.addWidget(self.cart_table, 1)
+        layout.addWidget(self._make_touch_panel())
         columns.addWidget(sale_area, 1)
+        self.checkout_page = page
 
         payment = QFrame()
         payment.setObjectName("paymentPanel")
@@ -205,7 +245,7 @@ class CheckoutScreen:
         def focus_scan():
             self.scan_input.setFocus(); self.scan_input.selectAll()
         bindings = [("F1", focus_scan), ("F2", self.edit_selected_quantity), ("F3", self.open_product_search),
-                    ("F4", self.set_exact_cash), ("F8", self.hold_sale), ("F9", self.resume_sale),
+                    ("F4", self.set_exact_cash), ("F6", self.open_price_check), ("F8", self.hold_sale), ("F9", self.resume_sale),
                     ("F12", self.complete_sale), ("Delete", self.remove_selected_line),
                     ("Escape", self.clear_scan_input)]
         self.checkout_shortcuts = []
@@ -300,6 +340,247 @@ class CheckoutScreen:
     def clear_scan_input(self):
         self.scan_input.clear()
         self.show_scan_error("")
+        self.scan_input.setFocus()
+
+    # --- Status line ---------------------------------------------------------
+    def till_name(self):
+        return str(network.get_local_preference("till_name", "") or platform.node() or self.t("Till"))
+
+    def check_server_and_refresh_status(self):
+        if network.enabled():
+            self.server_ok = network.server_ok(timeout=2)
+        self.refresh_till_status()
+
+    def refresh_till_status(self):
+        if not hasattr(self, "till_status"):
+            return
+        parts = [f"{self.t('Till')}: {self.till_name()}", f"{self.t('Cashier')}: {self.current_user['username']}"]
+        try:
+            shift = db.active_shift(self.current_user["username"])
+        except Exception:
+            shift = None
+        if shift:
+            try:  # stored in UTC
+                opened = datetime.fromisoformat(str(shift["opened_at"])).replace(tzinfo=timezone.utc).astimezone().strftime("%H:%M")
+            except ValueError:
+                opened = str(shift["opened_at"])[11:16]
+            parts.append(self.t("Shift #{id} open since {time}").format(id=shift["id"], time=opened))
+        else:
+            parts.append(self.t("No open shift"))
+        parts = [html.escape(part) for part in parts]
+        if network.enabled():
+            dot, label = ("#1c6847", self.t("Server connected")) if self.server_ok else ("#a33d36", self.t("Server unreachable"))
+            parts.append(f'<span style="color:{dot}">●</span> {html.escape(label)}')
+        else:
+            parts.append(html.escape(self.t("Single computer")))
+        parts.append(f"Retail POS {VERSION}")
+        self.till_status.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts))
+
+    # --- Touch mode ----------------------------------------------------------
+    def _make_touch_panel(self):
+        """Number pad and large buttons for touch screen tills (Settings → This register)."""
+        panel = QFrame()
+        panel.setObjectName("touchPanel")
+        row = QHBoxLayout(panel)
+        row.setContentsMargins(8, 8, 8, 8)
+        row.setSpacing(10)
+        pad = QGridLayout()
+        pad.setSpacing(5)
+        keys = [("7", 0, 0), ("8", 0, 1), ("9", 0, 2), ("4", 1, 0), ("5", 1, 1), ("6", 1, 2),
+                ("1", 2, 0), ("2", 2, 1), ("3", 2, 2), ("0", 3, 0), ("00", 3, 1), (".", 3, 2),
+                ("×", 0, 3), ("⌫", 1, 3), ("C", 2, 3)]
+        for key, r, c in keys:
+            button = QPushButton(key)
+            button.setObjectName("keypad")
+            button.setFocusPolicy(Qt.NoFocus)  # the scan box or cash box keeps the focus
+            button.clicked.connect(lambda _=False, k=key: self.keypad_press(k))
+            pad.addWidget(button, r, c)
+        enter = self._tt(QPushButton(), "Enter")
+        enter.setObjectName("keypadEnter")
+        enter.setFocusPolicy(Qt.NoFocus)
+        enter.clicked.connect(lambda: self.keypad_press("enter"))
+        pad.addWidget(enter, 3, 3)
+        row.addLayout(pad, 3)
+        actions = QGridLayout()
+        actions.setSpacing(5)
+        self.touch_target_label = QLabel()
+        self.touch_target_label.setObjectName("fieldLabel")
+        actions.addWidget(self.touch_target_label, 0, 0, 1, 3)
+        # In touch mode these replace the Hold / Resume / Receipt lookup row above the ticket.
+        buttons = [("Scan / code", self.keypad_to_scan, "touchAction"), ("Cash received", self.keypad_to_cash, "touchAction"),
+                   ("Quantity", self.edit_selected_quantity, "touchAction"), ("Price check", self.open_price_check, "touchAction"),
+                   ("hold_sale", self.hold_sale, "touchAction"), ("resume_sale", self.resume_sale, "touchAction"),
+                   ("Receipt lookup", self.open_receipt_lookup, "touchAction"), ("Cancel item", self.remove_selected_line, "danger"),
+                   ("Cancel ticket", self.cancel_ticket, "danger")]
+        self.touch_buttons = {}
+        for index, (text, handler, style) in enumerate(buttons):
+            button = self._tt(QPushButton(), text)
+            button.setObjectName(style)
+            button.setFocusPolicy(Qt.NoFocus)
+            button.clicked.connect(handler)
+            self.touch_buttons[text] = button
+            actions.addWidget(button, 1 + index // 3, index % 3)
+        row.addLayout(actions, 3)
+        self.touch_panel = panel
+        self.keypad_target = "scan"
+        self.cash_entry = ""
+        panel.setVisible(False)
+        return panel
+
+    def touch_mode_enabled(self):
+        return bool(network.get_local_preference("touch_mode", False))
+
+    def apply_touch_mode(self):
+        if not hasattr(self, "touch_panel"):
+            return
+        on = self.touch_mode_enabled()
+        self.touch_panel.setVisible(on)
+        self.shortcut_help.setVisible(not on)
+        self.tools_bar.setVisible(not on)
+        self.checkout_page.setProperty("touch", on)
+        self.checkout_page.style().unpolish(self.checkout_page)
+        self.checkout_page.style().polish(self.checkout_page)
+        for widget in self.checkout_page.findChildren(QPushButton):
+            widget.style().unpolish(widget); widget.style().polish(widget)
+        self.cart_table.verticalHeader().setDefaultSectionSize(56 if on else 64)
+        self.keypad_to_scan()
+
+    def _show_keypad_target(self):
+        cash = self.keypad_target == "cash"
+        self.touch_target_label.setText(self.t("The number pad types into: cash received") if cash
+                                        else self.t("The number pad types into: the scan box"))
+        for key, active in (("Scan / code", not cash), ("Cash received", cash)):
+            button = self.touch_buttons[key]
+            button.setObjectName("touchTarget" if active else "touchAction")
+            button.style().unpolish(button); button.style().polish(button)
+
+    def keypad_to_scan(self):
+        self.keypad_target = "scan"
+        self._show_keypad_target()
+        self.scan_input.setFocus()
+
+    def keypad_to_cash(self):
+        self.keypad_target = "cash"
+        self.cash_entry = ""
+        self.payment_combo.setCurrentIndex(max(0, self.payment_combo.findData("Cash")))
+        self._show_keypad_target()
+
+    def keypad_press(self, key):
+        if self.keypad_target == "cash":
+            if key == "enter":
+                self.keypad_to_scan(); return
+            if key in ("C", "×"):
+                self.cash_entry = ""
+            elif key == "⌫":
+                self.cash_entry = self.cash_entry[:-1]
+            elif key == "." and "." in self.cash_entry:
+                return
+            else:
+                self.cash_entry += key
+            try:
+                self.cash_received.setValue(float(self.cash_entry or 0))
+            except ValueError:
+                self.cash_entry = self.cash_entry[:-1]
+            return
+        if key == "enter":
+            self.scan_barcode()
+        elif key == "C":
+            self.clear_scan_input()
+        elif key == "⌫":
+            self.scan_input.backspace()
+        elif key == "×":
+            self.scan_input.insert("*")  # 3 × then the barcode adds three
+        else:
+            self.scan_input.insert(key)
+        self.scan_input.setFocus()
+
+    def cancel_ticket(self):
+        """Empty the ticket before payment (nothing has been sold, so nothing is recorded)."""
+        if not self.cart:
+            return
+        if QMessageBox.question(self, self.t("Cancel ticket"), self.t("Remove every item from this ticket?")) != QMessageBox.Yes:
+            return
+        self.clear_checkout()
+        self.hide_sale_problem()
+        self.refresh_cart()
+        self.keypad_to_scan()
+
+    def show_sale_problem(self, status):
+        """Explain why a known product cannot be sold. The fix button appears when there is one to make."""
+        product, problems = status["product"], status.get("problems") or []
+        name = product["name"]
+        unit = product.get("base_unit") or "piece"
+        lines, action = [], None
+        if "switched_off" in problems:
+            lines.append(self.t("{name} is switched off for sale.").format(name=name)); action = "switch_on"
+        elif "no_stock" in problems:
+            lines.append(self.t("{name}: the system shows no stock.").format(name=name)); action = "set_stock"
+        elif "expired" in problems:
+            lines.append(self.t("{name}: everything in stock ({n} {unit}) is past its expiry date. Take it off the shelf "
+                                "and write it off in Expiry & Batches.").format(name=name, n=f"{status['expired_quantity']:g}", unit=unit))
+        elif "not_enough" in problems:
+            lines.append(self.t("{name}: only {n} {unit} can be sold.").format(name=name, n=f"{status['sellable_quantity']:g}", unit=unit))
+            action = "set_stock"
+        if action and not self.is_manager():
+            lines.append(self.t("A supervisor or administrator can fix it at this till."))
+        self.sale_problem_status, self.sale_problem_action = status, action
+        self.sale_problem_text.setText(" ".join(lines))
+        self.sale_fix_button.setText(self.t("Switch on for sale") if action == "switch_on" else self.t("Correct stock"))
+        self.sale_fix_button.setVisible(action is not None)
+        self.show_scan_error("")
+        self.sale_problem.setVisible(True)
+        QApplication.beep()
+
+    def open_price_check(self):
+        """Look up a product without adding it: price, TVA, stock, offers and whether it can be sold."""
+        dialog = PriceCheckDialog(db.product_sale_status, self)
+        text = self.scan_input.text().strip()
+        if text:
+            dialog.code.setText(text)
+            dialog.check()
+        if dialog.exec() == QDialog.Accepted and dialog.add_code:
+            self.scan_input.setText(dialog.add_code)
+            self.scan_barcode()
+        self.scan_input.setFocus()
+
+    def hide_sale_problem(self):
+        if hasattr(self, "sale_problem"):
+            self.sale_problem.setVisible(False)
+            self.sale_problem_status = None
+
+    def fix_sale_problem(self):
+        status, action = self.sale_problem_status, getattr(self, "sale_problem_action", None)
+        if not status or not action:
+            return
+        product = status["product"]
+        quantity = None
+        if action == "set_stock":
+            quantity, ok = QInputDialog.getDouble(
+                self, self.t("Correct stock"),
+                self.t("How many {unit} of {name} are on the shelf now?").format(unit=product.get("base_unit") or "piece", name=product["name"]),
+                max(status.get("stock") or 0, 0), 0, 1e9, 3)
+            if not ok:
+                return
+        approver = password = None
+        if not self.is_manager():
+            summary = (self.t("Switch on for sale") if action == "switch_on" else self.t("Correct stock")) + f": {product['name']}"
+            if quantity is not None:
+                summary += f" → {quantity:g}"
+            dialog = SupervisorApprovalDialog(summary, self.t("Approve"), self)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            approver, password = dialog.username.text(), dialog.password.text()
+        try:
+            db.fix_product_for_sale(product["id"], action, self.current_user["username"], quantity, approver, password)
+        except Exception as exc:
+            QMessageBox.warning(self, self.t("Correct stock") if action == "set_stock" else self.t("Switch on for sale"), str(exc))
+            return
+        self.hide_sale_problem()
+        # Scan the same entry again so the item goes on the ticket straight away.
+        entry = getattr(self, "last_scan_entry", "") or status.get("code") or ""
+        if entry:
+            self.scan_input.setText(entry)
+            self.scan_barcode()
         self.scan_input.setFocus()
 
     def show_scan_error(self, message):
@@ -440,6 +721,7 @@ class CheckoutScreen:
 
 
     def scan_barcode(self):
+        self.last_scan_entry = self.scan_input.text().strip()
         try:
             requested_qty, code = parse_scan_entry(self.scan_input.text())
         except ValueError as exc:
@@ -479,6 +761,14 @@ class CheckoutScreen:
                 self.show_scan_error("")
                 self.open_product_search(code)
                 return
+            try:
+                status = db.product_sale_status(code)
+            except Exception:
+                status = {"found": False}
+            if status.get("found"):
+                # Known product that cannot be sold (for example switched off): explain instead of "not found".
+                self.show_sale_problem(status)
+                self.scan_input.setFocus(); return
             self.show_scan_error(f"{self.t('product_not_found')} ({code})"); self.scan_input.setFocus(); return
         if requested_qty is not None:
             if measured_unit:
@@ -490,14 +780,20 @@ class CheckoutScreen:
         self.scan_input.setFocus()
 
     def _add_to_cart(self, product, quantity, *, measured_unit="", package_unit="", display_barcode=None):
-        """Add or increase a cart line. Returns False (with an inline message) when stock is insufficient."""
-        if float(product["stock"]) <= 0:
-            self.show_scan_error(f"{self.t('no_stock')} ({product['name']})"); return False
+        """Add or increase a cart line. Returns False (with a message and, for a manager, a fix) when it cannot be sold."""
+        stock = float(product["stock"])
+        expired = min(stock, float(product.get("expired_quantity") or 0) if isinstance(product, dict) else 0.0)
+        sellable = max(0.0, stock - expired)
         existing = next((item for item in self.cart if item["product_id"] == product["id"] and item.get("unit", "") == measured_unit), None)
         new_total_qty = (existing["qty"] if existing else 0.0) + quantity
-        if new_total_qty > float(product["stock"]) + 1e-9:
-            self.show_scan_error(f"{self.t('no_stock')} ({product['name']}: {float(product['stock']):g} left)"); return False
+        problem = "no_stock" if stock <= 1e-9 else "expired" if sellable <= 1e-9 else "not_enough" if new_total_qty > sellable + 1e-9 else None
+        if problem:
+            self.show_sale_problem({"found": True, "code": product.get("barcode") or "", "product": dict(product),
+                                    "problems": [problem], "stock": stock, "sellable_quantity": sellable,
+                                    "expired_quantity": expired})
+            return False
         self.show_scan_error("")
+        self.hide_sale_problem()
         if existing:
             if existing.get("override_approval"):
                 self.clear_price_override(existing)

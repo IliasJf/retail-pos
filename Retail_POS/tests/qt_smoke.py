@@ -64,6 +64,8 @@ app.setStyleSheet(STYLESHEET)
 
 # Answer modal dialogs automatically so exec() never blocks.
 search_text = {"value": ""}
+approval = {"username": "", "password": ""}  # filled into a manager-approval dialog when set
+input_value = {"value": None}  # typed into the next number prompt when set
 
 
 def answer_dialogs():
@@ -73,10 +75,23 @@ def answer_dialogs():
     title = widget.windowTitle()
     if isinstance(widget, QMessageBox):
         dialogs_seen.append(f"message: {title} :: {widget.text()[:120]}")
-        widget.done(QMessageBox.Yes if widget.standardButtons() & QMessageBox.Yes else QMessageBox.Ok)
+        # Click the button like a person would (done(QMessageBox.Yes) reads as "No" in some Qt versions).
+        button = widget.button(QMessageBox.Yes) or widget.button(QMessageBox.Ok) or widget.defaultButton()
+        if button is not None:
+            button.click()
+        else:
+            widget.accept()
         return
     if isinstance(widget, QInputDialog):
         dialogs_seen.append(f"input: {title} :: {widget.labelText()[:80]}")
+        if input_value["value"] is not None:
+            widget.setDoubleValue(input_value["value"]); input_value["value"] = None
+        widget.accept()
+        return
+    if approval["username"] and hasattr(widget, "username") and hasattr(widget, "password"):
+        dialogs_seen.append(f"manager approval: {title}")
+        widget.username.setText(approval["username"]); widget.password.setText(approval["password"])
+        approval["username"] = ""
         widget.accept()
         return
     edits = widget.findChildren(QLineEdit)
@@ -269,6 +284,110 @@ def _():
     supervisor.refresh_reports(); supervisor.refresh_returns()
     check("supervisor sees every cashier's sales in Reports", supervisor.report_table.rowCount() >= 1, str(supervisor.report_table.rowCount()))
     supervisor.close()
+
+
+@step("unsellable products at the till")
+def _():
+    from datetime import date, timedelta
+    db.create_user("cashier9", "password123", "cashier")
+    db.create_user("super9", "password123", "supervisor")
+    bulut = db.save_product(None, "21200662", "Bulut 1.5L", "Home", 15, 23.80, 8, None, "admin", tax_rate=20)
+    db.delete_product(bulut)  # switched off, like the BIM till's "not available for sale"
+    till = MainWindow({"id": 9, "username": "cashier9", "role": "cashier"})
+    till.show(); till.show_page("checkout"); app.processEvents()
+    till.scan_input.setText("21200662"); till.scan_barcode(); app.processEvents()
+    text = till.sale_problem_text.text()
+    check("switched-off product: says why instead of 'not found'", till.sale_problem.isVisible() and "switched off" in text, text)
+    check("cashier is told a manager can fix it at this till", "supervisor or administrator" in text, text)
+    check("fix button offered", till.sale_fix_button.isVisible() and till.sale_fix_button.text() == "Switch on for sale")
+    approval.update(username="super9", password="password123")
+    till.sale_fix_button.click()
+    for _ in range(10):
+        app.processEvents(); QTest.qWait(60)
+    check("manager approval at the till switches it on and puts it on the ticket",
+          not till.sale_problem.isVisible() and any(item["name"] == "Bulut 1.5L" for item in till.cart),
+          f"{till.sale_problem_text.text()} / {[i['name'] for i in till.cart]}")
+    check("the fix is in the activity log with the approver", "approved by super9" in db.activity_log(1)[0]["details"])
+    till.close()
+
+    lait = db.save_product(None, "21200663", "Lait 1L", "Dairy", 5, 7.50, 0, None, "admin", tax_rate=7)
+    manager = MainWindow({"id": 10, "username": "super9", "role": "supervisor"})
+    manager.show(); manager.show_page("checkout"); app.processEvents()
+    manager.scan_input.setText("21200663"); manager.scan_barcode(); app.processEvents()
+    check("no stock: explained, with Correct stock", manager.sale_problem.isVisible() and "no stock" in manager.sale_problem_text.text()
+          and manager.sale_fix_button.text() == "Correct stock", manager.sale_problem_text.text())
+    check("a manager is not told to call a manager", "supervisor or administrator" not in manager.sale_problem_text.text())
+    input_value["value"] = 6
+    manager.sale_fix_button.click()
+    for _ in range(10):
+        app.processEvents(); QTest.qWait(60)
+    check("manager corrects the count and the item goes on the ticket",
+          any(item["product_id"] == lait for item in manager.cart) and float(db.get_product(lait)["stock"]) == 6)
+
+    yaourt = db.save_product(None, "21200664", "Yaourt", "Dairy", 1, 2.50, 0, None, "admin")
+    supplier = db.create_supplier("Centrale Danone")
+    db.receive_purchase(supplier, [{"product_id": yaourt, "quantity": 12, "unit_cost": 1,
+                                    "expiry_date": (date.today() - timedelta(days=2)).isoformat()}], "admin")
+    manager.scan_input.setText("21200664"); manager.scan_barcode(); app.processEvents()
+    check("expired stock: refused at the scan, not at payment", manager.sale_problem.isVisible()
+          and "expiry date" in manager.sale_problem_text.text() and not manager.sale_fix_button.isVisible(),
+          manager.sale_problem_text.text())
+    manager.close()
+
+
+@step("price check")
+def _():
+    from pos.dialogs import PriceCheckDialog
+    dialog = PriceCheckDialog(db.product_sale_status, window)
+    dialog.show()
+    dialog.code.setText("6111000000003"); dialog.check(); app.processEvents()
+    check("price check shows name, price and TVA", dialog.name.text() == "Atay Sultan 200g" and "14.50" in dialog.price.text()
+          and "20%" in dialog.details.text(), f"{dialog.name.text()} {dialog.price.text()} {dialog.details.text()}")
+    check("price check: sellable product can be added", dialog.add_button.isVisible() and dialog.status.text() == "Can be sold")
+    dialog.code.setText("21200664"); dialog.check(); app.processEvents()
+    check("price check: expired product says why it cannot be sold", "expiry" in dialog.status.text()
+          and not dialog.add_button.isVisible(), dialog.status.text())
+    dialog.code.setText("0000000"); dialog.check(); app.processEvents()
+    check("price check: unknown code", dialog.status.text() == "No product has this code.")
+    dialog.code.setText("6111000000003"); dialog.check(); dialog.add_to_ticket()
+    check("Add to ticket returns the code to the register", dialog.add_code == "6111000000003")
+    check("Price check button and F6 on the register", window.price_check_button.text() == "Price check (F6)"
+          and "F6" in [s.key().toString() for s in window.checkout_shortcuts])
+
+
+@step("till status line")
+def _():
+    from pos import network
+    from pos.version import VERSION
+    network.set_local_preference("till_name", "Caisse 2")
+    window.show_page("checkout"); app.processEvents()
+    text = window.till_status.text()
+    check("status line: till, cashier, shift, mode and version",
+          all(part in text for part in ("Caisse 2", "admin", "Shift #", "Single computer", VERSION)), text)
+
+
+@step("touch mode")
+def _():
+    from pos import network
+    network.set_local_preference("touch_mode", True)
+    window.apply_touch_mode(); window.show_page("checkout"); window.clear_checkout(); window.refresh_cart(); app.processEvents()
+    check("touch mode shows the number pad", window.touch_panel.isVisible() and not window.shortcut_help.isVisible())
+    for key in ["2", "×", *"6111000000003", "enter"]:
+        window.keypad_press(key)
+    app.processEvents()
+    line = next((item for item in window.cart if item["barcode"] == "6111000000003"), None)
+    check("number pad: 2 × barcode, Enter adds two", line is not None and line["qty"] == 2, str(window.cart))
+    window.keypad_to_cash()
+    for key in ["1", "0", "0"]:
+        window.keypad_press(key)
+    check("number pad types cash received", window.cash_received.value() == 100, str(window.cash_received.value()))
+    window.keypad_press("⌫")
+    check("backspace on cash", window.cash_received.value() == 10, str(window.cash_received.value()))
+    window.cancel_ticket(); app.processEvents()
+    check("Cancel ticket empties the ticket after confirming", not window.cart)
+    network.set_local_preference("touch_mode", False)
+    window.apply_touch_mode(); app.processEvents()
+    check("touch mode off hides the pad again", not window.touch_panel.isVisible() and window.shortcut_help.isVisible())
 
 
 @step("small screen (1366x768)")

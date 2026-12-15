@@ -9,7 +9,7 @@ from PySide6.QtGui import QTextDocument
 from .camera import CameraDialog
 from .images import absolute_image_path
 from .auth import _t
-from .receipts import currency_symbol
+from .receipts import currency_symbol, money
 
 TAX_RATE_CHOICES = ("0", "7", "10", "14", "20")
 
@@ -240,3 +240,102 @@ class SupervisorApprovalDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+
+class PriceCheckDialog(QDialog):
+    """Price check: scan or type a code to see the price, TVA, stock, offers and whether it can be sold,
+    without touching the ticket. `lookup` is database.product_sale_status."""
+
+    def __init__(self, lookup, parent=None):
+        super().__init__(parent)
+        self.lookup = lookup
+        self.add_code = None
+        self.setWindowTitle(_t("Price check"))
+        self.setMinimumWidth(520)
+        layout = QVBoxLayout(self)
+        prompt = QLabel(_t("Scan or type the product code"))
+        prompt.setObjectName("fieldLabel")
+        layout.addWidget(prompt)
+        self.code = QLineEdit()
+        self.code.setPlaceholderText(_t("Barcode or scale code"))
+        self.code.returnPressed.connect(self.check)
+        layout.addWidget(self.code)
+        self.name = QLabel()
+        self.name.setObjectName("panelHeading")
+        self.name.setWordWrap(True)
+        self.price = QLabel()
+        self.price.setObjectName("checkoutTotal")
+        self.details = QLabel()
+        self.details.setWordWrap(True)
+        self.details.setTextFormat(Qt.PlainText)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        for widget in (self.name, self.price, self.details, self.status):
+            layout.addWidget(widget)
+        buttons = QHBoxLayout()
+        self.add_button = QPushButton(_t("Add to ticket"))
+        self.add_button.setObjectName("primary")
+        self.add_button.clicked.connect(self.add_to_ticket)
+        close = QPushButton(_t("close"))
+        close.clicked.connect(self.reject)
+        buttons.addWidget(self.add_button)
+        buttons.addWidget(close)
+        layout.addLayout(buttons)
+        self.show_result(None)
+
+    def check(self):
+        code = self.code.text().strip()
+        if not code:
+            return
+        try:
+            self.show_result(self.lookup(code))
+        except Exception as exc:
+            self.show_result({"found": False, "error": str(exc)})
+        self.code.selectAll()
+
+    def show_result(self, result):
+        self.result = result
+        found = bool(result and result.get("found"))
+        for widget in (self.name, self.price, self.details):
+            widget.setVisible(found)
+        self.add_button.setVisible(found and result.get("sellable", False))
+        if not result:
+            self.status.setText("")
+            return
+        if not found:
+            self.status.setText(result.get("error") or _t("No product has this code."))
+            self.status.setStyleSheet("color:#a33d36; font-weight:600;")
+            return
+        product = result["product"]
+        unit = product.get("base_unit") or "piece"
+        self.name.setText(product["name"])
+        self.price.setText(f"{money(product['price'])} / {unit}" if unit != "piece" else money(product["price"]))
+        lines = [f"{_t('Barcode')}: {product.get('barcode') or '-'}" + (f"   {_t('Scale code')}: {product['scale_code']}" if product.get("scale_code") else ""),
+                 f"{_t('tax_rate')}: {result['tax_rate']:g}%   {_t('Category')}: {product.get('category') or '-'}",
+                 f"{_t('In stock')}: {result['stock']:g} {unit}" + (f"   ({_t('expired')}: {result['expired_quantity']:g})" if result["expired_quantity"] else "")]
+        for offer in result.get("promotions", []):
+            if offer["kind"] == "percent":
+                text = f"{offer['name']}: -{float(offer['value']):g}%"
+            else:
+                text = f"{offer['name']}: {int(offer['bundle_qty'])} = {money(offer['value'])}"
+            if offer.get("coupon"):
+                text += f"  ({_t('Coupon code')}: {offer['coupon']})"
+            if offer.get("members_only"):
+                text += f"  ({_t('Loyalty customers only')})"
+            lines.append(f"{_t('Offer')}: {text}")
+        self.details.setText("\n".join(lines))
+        problems = result.get("problems") or []
+        reasons = {"switched_off": _t("Switched off for sale"), "no_stock": _t("No stock in the system"),
+                   "expired": _t("All stock is past its expiry date")}
+        if problems:
+            self.status.setText(_t("Cannot be sold") + ": " + ", ".join(reasons.get(p, p) for p in problems))
+            self.status.setStyleSheet("color:#a33d36; font-weight:600;")
+        else:
+            self.status.setText(_t("Can be sold"))
+            self.status.setStyleSheet("color:#1c6847; font-weight:600;")
+
+    def add_to_ticket(self):
+        if self.result and self.result.get("found"):
+            self.add_code = self.result["code"]
+            self.accept()
+

@@ -89,6 +89,12 @@ class PriceApprovalBody(BaseModel):
     approver: str
     password: str
 
+class SaleFixBody(BaseModel):
+    action: str
+    quantity: float | None = None
+    approver: str = ""
+    password: str = ""
+
 class PromotionBody(BaseModel):
     product_id: int
     name: str
@@ -325,6 +331,21 @@ def product_by_barcode(barcode: str, user=Depends(current_user)):
 def product_by_scale_code(scale_code: str, user=Depends(current_user)):
     row = db.find_product_by_scale_code(scale_code)
     return dict(row) if row else None
+
+
+@app.get("/products/sale-status")
+def product_sale_status(code: str, user=Depends(current_user)):
+    return db.product_sale_status(code)
+
+
+@app.post("/products/{product_id}/sale-fix")
+def product_sale_fix(product_id: int, body: SaleFixBody, user=Depends(current_user)):
+    # A cashier needs a different manager's credentials; db.fix_product_for_sale checks them.
+    try:
+        return db.fix_product_for_sale(product_id, body.action, user["username"], body.quantity,
+                                       body.approver or None, body.password or None)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.get("/products/{product_id}")

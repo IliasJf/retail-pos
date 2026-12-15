@@ -660,15 +660,21 @@ def get_product(product_id):
         return conn.execute("SELECT * FROM products WHERE id=?", (product_id,)).fetchone()
 
 
+# Stock in batches whose expiry date has passed: it stays in stock (to be written off) but cannot be sold.
+_EXPIRED_QTY = """(SELECT COALESCE(SUM(b.quantity_remaining),0) FROM product_batches b
+    WHERE b.product_id=p.id AND b.quantity_remaining>0 AND b.expiry_date IS NOT NULL
+      AND date(b.expiry_date)<date('now','localtime')) AS expired_quantity"""
+
+
 def find_product_by_barcode(barcode):
     if network.enabled():
         return network.localize_product(network.request("GET", "/products/by-barcode", params={"barcode": barcode.strip()}))
     with connect() as conn:
-        row = conn.execute("SELECT * FROM products WHERE barcode=? AND active=1", (barcode.strip(),)).fetchone()
+        row = conn.execute(f"SELECT p.*,{_EXPIRED_QTY} FROM products p WHERE p.barcode=? AND p.active=1", (barcode.strip(),)).fetchone()
         if row:
             result = dict(row); result["scan_factor"] = 1.0; result["scan_unit_name"] = result.get("base_unit") or "piece"
             return result
-        packaged = conn.execute("""SELECT p.*,u.conversion_factor AS scan_factor,u.unit_name AS scan_unit_name
+        packaged = conn.execute(f"""SELECT p.*,u.conversion_factor AS scan_factor,u.unit_name AS scan_unit_name,{_EXPIRED_QTY}
             FROM product_units u JOIN products p ON p.id=u.product_id
             WHERE u.barcode=? AND p.active=1""", (barcode.strip(),)).fetchone()
         return dict(packaged) if packaged else None
@@ -681,8 +687,117 @@ def find_product_by_scale_code(scale_code):
     if network.enabled():
         return network.localize_product(network.request("GET", "/products/by-scale-code", params={"scale_code": code}))
     with connect() as conn:
-        row = conn.execute("SELECT * FROM products WHERE scale_code=? AND active=1", (code,)).fetchone()
+        row = conn.execute(f"SELECT p.*,{_EXPIRED_QTY} FROM products p WHERE p.scale_code=? AND p.active=1", (code,)).fetchone()
         return dict(row) if row else None
+
+
+SALE_PROBLEMS = ("switched_off", "no_stock", "expired")
+
+
+def product_sale_status(code):
+    """What a till needs to know about a barcode, pack barcode or scale label before selling it,
+    including products that are switched off, and every reason it cannot be sold:
+    "switched_off" (removed from sale), "no_stock" (the system shows none) or "expired"
+    (everything in stock is past its expiry date). Returns {"found": False} for unknown codes."""
+    code = str(code or "").strip()
+    if network.enabled():
+        return network.request("GET", "/products/sale-status", params={"code": code})
+    if not code:
+        return {"found": False, "code": code}
+    with connect() as conn:
+        row = conn.execute(f"SELECT p.*,{_EXPIRED_QTY} FROM products p WHERE p.barcode=?", (code,)).fetchone()
+        if not row:
+            row = conn.execute(f"""SELECT p.*,{_EXPIRED_QTY} FROM product_units u JOIN products p ON p.id=u.product_id
+                                   WHERE u.barcode=?""", (code,)).fetchone()
+        if not row:
+            plu = code if len(code) == 5 and code.isdigit() else None
+            if plu is None and len(code) == 13 and code.isdigit():
+                from .scale_barcodes import decode_scale_barcode
+                try:
+                    decoded = decode_scale_barcode(code, _setting(conn, "scale_barcode_prefixes", "20=weight,21=price"))
+                except ValueError:
+                    decoded = None
+                plu = decoded["plu"] if decoded else None
+            if plu:
+                row = conn.execute(f"SELECT p.*,{_EXPIRED_QTY} FROM products p WHERE p.scale_code=?", (plu,)).fetchone()
+        if not row:
+            return {"found": False, "code": code}
+        product = dict(row)
+        today = datetime.now().strftime("%Y-%m-%d")
+        offers = conn.execute("""SELECT name,kind,value,bundle_qty,coupon,members_only FROM promotions
+                                 WHERE product_id=? AND active=1 AND starts_on<=? AND ends_on>=? ORDER BY id""",
+                              (product["id"], today, today)).fetchall()
+    stock = float(product["stock"] or 0)
+    expired = min(stock, float(product.get("expired_quantity") or 0))
+    sellable = max(0.0, stock - expired)
+    problems = []
+    if not product["active"]:
+        problems.append("switched_off")
+    if stock <= 1e-9:
+        problems.append("no_stock")
+    elif sellable <= 1e-9:
+        problems.append("expired")
+    rate = product.get("tax_rate")
+    return {"found": True, "code": code,
+            "product": {key: product.get(key) for key in ("id", "barcode", "scale_code", "name", "category", "price",
+                                                          "base_unit", "active", "image_path")},
+            "tax_rate": float(rate) if rate is not None else 0.0, "stock": stock, "sellable_quantity": sellable,
+            "expired_quantity": expired, "problems": problems, "sellable": not problems,
+            "promotions": [dict(offer) for offer in offers]}
+
+
+def _setting(conn, key, default=""):
+    row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row[0] if row else default
+
+
+def fix_product_for_sale(product_id, action, username, quantity=None, approver=None, password=None):
+    """Make a product sellable from the till, without leaving the register.
+    action "switch_on": put a switched-off product back on sale.
+    action "set_stock": the counted quantity on the shelf replaces the system's stock.
+    A supervisor or administrator signed in at the till may do this; a cashier needs a different
+    manager to type their username and password. Every fix is written to the activity log."""
+    if action not in ("switch_on", "set_stock"):
+        raise ValueError("Unknown fix.")
+    if network.enabled():
+        return network.request("POST", f"/products/{int(product_id)}/sale-fix", json_data={
+            "action": action, "quantity": quantity, "approver": approver or "", "password": password or ""})
+    with connect() as conn:
+        user = conn.execute("SELECT role FROM users WHERE username=? AND active=1", (username,)).fetchone()
+    if not user:
+        raise ValueError("Your account is not active.")
+    # Checked before opening the write transaction: verify_login writes the sign-in lock table.
+    if user["role"] in MANAGER_ROLES:
+        approved_by = username
+    elif not approver or not password:
+        raise ValueError("Approval requires a different active administrator or supervisor.")
+    else:
+        approved_by = _verify_supervisor(username, approver, password)
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        product = conn.execute("SELECT id,name,stock,active FROM products WHERE id=?", (int(product_id),)).fetchone()
+        if not product:
+            raise ValueError("Product not found.")
+        if action == "switch_on":
+            conn.execute("UPDATE products SET active=1,updated_at=CURRENT_TIMESTAMP WHERE id=?", (product["id"],))
+            details = f"{product['name']} switched back on for sale at the till"
+        else:
+            counted = float(quantity) if quantity is not None else -1
+            if not isfinite(counted) or counted < 0:
+                raise ValueError("Enter the quantity counted on the shelf (zero or more).")
+            delta = counted - float(product["stock"])
+            if delta < 0:
+                _consume_batches(conn, product["id"], -delta, allow_expired=True)
+            elif delta > 0:
+                _add_batch(conn, product["id"], delta, f"TILL-COUNT-{datetime.now().strftime('%Y%m%d%H%M%S')}")
+            conn.execute("UPDATE products SET stock=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", (counted, product["id"]))
+            conn.execute("INSERT INTO stock_movements(product_id,product_name,movement_type,quantity,note,username) VALUES(?,?,?,?,?,?)",
+                         (product["id"], product["name"], "ADJUSTMENT", delta, f"Counted at the till by {username}; approved by {approved_by}", username))
+            details = f"{product['name']} stock corrected at the till from {float(product['stock']):g} to {counted:g}"
+        if approved_by != username:
+            details += f"; approved by {approved_by}"
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "SALE_FIX", details))
+    return {"ok": True, "approved_by": approved_by}
 
 
 def search_products(query="", active_only=True):

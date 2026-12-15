@@ -49,6 +49,15 @@ def enabled():
     return bool(get_server_url())
 
 
+def server_ok(timeout=3):
+    """True when the central server answers its health check (multi-computer mode only)."""
+    try:
+        request("GET", "/health", timeout=timeout)
+        return True
+    except Exception:
+        return False
+
+
 def set_token(token):
     global _TOKEN
     _TOKEN = token
