@@ -100,6 +100,7 @@ class DeliveryScreen:
                 break
         else:
             self.delivery_lines.append({"product_id": product["id"], "barcode": product["barcode"], "name": product["name"],
+                                        "whole": (product.get("base_unit") or "piece") == "piece",
                                         "quantity": quantity, "unit_cost": float(product["cost_price"] or 0)})
         self.refresh_delivery_lines()
 
@@ -112,13 +113,13 @@ class DeliveryScreen:
             for column, value in enumerate([line["barcode"], line["name"]]):
                 table.setItem(row, column, QTableWidgetItem(value))
             quantity = QDoubleSpinBox()
-            quantity.setRange(0.001, 1_000_000)
-            quantity.setDecimals(3)
+            quantity.setRange(1 if line.get("whole") else 0.001, 1_000_000)
+            quantity.setDecimals(0 if line.get("whole") else 3)  # pieces are whole; kg and litres keep grams
             quantity.setValue(line["quantity"])
             quantity.valueChanged.connect(lambda value, l=line: self._set_delivery_value(l, "quantity", value))
             cost = QDoubleSpinBox()
             cost.setRange(0, 1_000_000)
-            cost.setDecimals(4)
+            cost.setDecimals(2)
             cost.setValue(line["unit_cost"])
             cost.valueChanged.connect(lambda value, l=line: self._set_delivery_value(l, "unit_cost", value))
             table.setCellWidget(row, 2, quantity)

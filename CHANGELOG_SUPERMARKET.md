@@ -2,9 +2,12 @@
 
 ## Delivered modules
 
-### Fixes after 3.6.0 (not released yet)
+### 3.6.1 (December 2026)
 - Delivery notes show the time they were received in the store's local time (they were one hour behind in Morocco).
 - With a central server, if the server cannot be reached while a till is locked, the lock screen says so and offers Log out, so the till is never stuck. A server that refuses the password still keeps the till locked.
+- Home tiles grow to fill large screens.
+- Delivery notes show whole pieces as whole numbers (48, not 48.000) and costs with two decimals.
+- New 51-second demo video of the 3.6 screens.
 
 ### Till workflow: home screen, lock, drawer, delivery notes (3.6.0, December 2026)
 - One menu: the till opens on a home screen with ten numbered tiles (Sell, Price check, Refund, Receipt lookup, Delivery notes, Cash management, Open drawer, Lock, More, Log out), filtered by role. Keys 1–9, 0 and Enter. The left-hand menu is gone; More opens the other pages as tiles, and every page has a top bar with Home (F10).

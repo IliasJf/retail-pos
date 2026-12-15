@@ -16,9 +16,9 @@ Point-of-sale and store management for small shops and supermarkets, built with 
 - Cash shifts, returns, Z report, backups
 - English, French and Arabic (right-to-left)
 
-[![Watch the 43-second demo: a sale from scan to receipt, then the dashboard and the Z report](docs/demo/poster.jpg)](https://iliasjf.github.io/retail-pos-demo.mp4)
+[![Watch the 51-second demo: the home screen, a sale from scan to payment and receipt, lock, delivery notes, the dashboard and the Z report](docs/demo/poster.jpg)](https://iliasjf.github.io/retail-pos-demo.mp4)
 
-*43-second demo, recorded from the real app: [watch it](https://iliasjf.github.io/retail-pos-demo.mp4) or [download it](docs/demo/retail-pos-demo.mp4).*
+*51-second demo, recorded from the real app (3.6): [watch it](https://iliasjf.github.io/retail-pos-demo.mp4) or [download it](docs/demo/retail-pos-demo.mp4).*
 
 ![Cash register with TVA and DH currency](docs/screenshots/checkout.png)
 

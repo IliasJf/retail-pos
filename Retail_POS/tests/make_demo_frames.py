@@ -1,6 +1,6 @@
 """Render the frames of the README demo video from the real app (temporary demo database).
 
-Run on Windows with:  .venv\\Scripts\\python tests\\make_demo_frames.py
+Run with:  QT_SCALE_FACTOR=1.25 python tests/make_demo_frames.py   (offscreen works: QT_QPA_PLATFORM=offscreen)
 Writes PNG frames and scenes.json to ../docs/demo_frames; the video is assembled from them.
 """
 import json
@@ -49,11 +49,16 @@ ids["tomato"] = db.save_product(None, "2100123000000", "Tomates (kg)", "Fruit & 
 SCALE_LABEL = build_scale_barcode("20", "00123", 1235)  # 1.235 kg on the scale's label
 
 db.create_user("sara", "password123", "cashier")
+db.create_user("youssef", "password123", "supervisor")
+depot = db.create_supplier("Depot Casablanca")
+from pos import network
+network.set_local_preference("till_name", "Caisse 1")  # not the name of the computer that renders the frames
 customer = db.create_customer("Fatima Zahra", "0612345678")
 with db.connect() as conn:
     conn.execute("UPDATE customers SET points=1250 WHERE id=?", (customer,))
 db.open_cash_shift("admin", 200)
 db.open_cash_shift("sara", 300)
+db.open_cash_shift("youssef", 0)  # no "open a shift?" question in the middle of the demo
 for seller, cart, method in (("admin", [("6111000000001", 6), ("6111000000004", 2)], "Cash"),
                              ("sara", [("6111000000003", 1), ("6111000000008", 2), ("6111000000002", 4)], "Card"),
                              ("sara", [("6111000000005", 1), ("6111000000006", 2)], "Cash"),
@@ -65,7 +70,7 @@ for seller, cart, method in (("admin", [("6111000000001", 6), ("6111000000004", 
                    expected_lines=[line["line_total"] for line in quote["lines"]])
 
 from pos.auth import LoginDialog
-from pos.dialogs import ReceiptDialog
+from pos.dialogs import PriceCheckDialog, ReceiptDialog
 from pos.main_window import MainWindow
 
 scenes = []
@@ -76,12 +81,12 @@ def settle():
         app.processEvents()
 
 
-def frame(widget, name, caption, seconds, over=None):
+def frame(widget, name, caption, seconds, over=None, poster=False):
     """Save one frame. `over` is the window shown dimmed behind a dialog."""
     settle()
     path = OUT / f"{len(scenes):02d}_{name}.png"
     widget.grab().save(str(path))
-    entry = {"file": path.name, "caption": caption, "seconds": seconds}
+    entry = {"file": path.name, "caption": caption, "seconds": seconds, "poster": poster}
     if over is not None:
         back = OUT / f"{len(scenes):02d}_{name}_behind.png"
         over.grab().save(str(back))
@@ -97,34 +102,50 @@ def type_and_scan(win, text, caption, typed_seconds=0.8, after_seconds=1.2):
     frame(win, "scanned", caption, after_seconds)
 
 
+def window(user_id, username, role):
+    win = MainWindow({"id": user_id, "username": username, "role": role})
+    win.resize(1600, 900)
+    win.show()
+    return win
+
+
 def run():
     login = LoginDialog()
     login.username.setText("sara")
     login.password.setText("password123")
     login.show()
-    cashier = MainWindow({"id": 2, "username": "sara", "role": "cashier"})
-    cashier.resize(1440, 900)
-    cashier.show()
-    cashier.show_page("checkout")
+    cashier = window(2, "sara", "cashier")
     cashier.refresh_customer_selector()
     login.raise_()
-    frame(login, "login", "Every cashier, supervisor and manager signs in with their own account", 3.2, over=cashier)
+    frame(login, "login", "Every cashier, supervisor and manager signs in with their own account", 3.0, over=cashier)
     login.close()
 
-    frame(cashier, "register", "The cash register: scan, sell, print", 1.6)
+    cashier.show_page("home")
+    frame(cashier, "home", "One menu: numbered tiles. Press 1 or Enter to sell", 3.2)
+    cashier.show_page("checkout")
+    frame(cashier, "register", "The register: scan, and the side shows only what is due", 1.6)
     scan_caption = "Scan barcodes. 3*code adds three at once"
     type_and_scan(cashier, "6111000000003", scan_caption)
     type_and_scan(cashier, "3*6111000000001", scan_caption)
     type_and_scan(cashier, "6111000000008", scan_caption, 0.6, 1.0)
-    type_and_scan(cashier, SCALE_LABEL, "Weighing-scale labels: the weight is read from the barcode", 1.0, 2.6)
+    type_and_scan(cashier, SCALE_LABEL, "Weighing-scale labels: the weight is read from the barcode", 1.0, 2.4)
 
+    cashier.scan_input.setText("6111000000005")
+    check = PriceCheckDialog(db.product_sale_status, cashier)
+    check.code.setText("6111000000005"); check.check()
+    check.show()
+    frame(check, "pricecheck", "F6 price check: price, TVA, stock and offers, without touching the ticket", 3.0, over=cashier)
+    check.close()
+    cashier.scan_input.clear()
+
+    cashier.start_payment()
+    frame(cashier, "pay", "Pay (F12): Cash, Card or Other", 2.2)
     cashier.customer_combo.setCurrentIndex(cashier.customer_combo.findData(customer))
-    frame(cashier, "customer", "Loyalty customers collect points on every sale", 2.0)
     cashier.points_to_redeem, cashier.points_rate = 200, 0.10  # what "Pay with points" sets for 200 points
     cashier.refresh_cart()
-    frame(cashier, "points", "...and can pay part of the sale with them", 2.6)
+    frame(cashier, "points", "Loyalty customers collect points and can pay with them", 2.6)
     cashier.set_cash_received(100)
-    frame(cashier, "cash", "Cash, card or other; the change is worked out for you", 2.8)
+    frame(cashier, "cash", "The change is worked out; F12 or Enter completes the sale", 2.8, poster=True)
 
     lines = cashier.checkout_quote["lines"]
     due = cashier.amount_due()
@@ -134,24 +155,37 @@ def run():
     dialog = ReceiptDialog(receipt, cashier.t, cashier)
     dialog.resize(520, 680)
     dialog.show()
-    frame(dialog, "receipt", "Receipts show the TVA by rate, the store's ICE and the points used", 4.2, over=cashier)
+    frame(dialog, "receipt", "Receipts show the TVA by rate, the store's ICE and the points used", 4.0, over=cashier)
     dialog.close()
 
+    cashier.lock_till()
+    frame(cashier, "lock", "Ctrl+L locks the till while you step away; the ticket waits", 2.8)
+    cashier.finish_unlock()
+    cashier.clear_checkout()
+
+    cashier.show_page("home")
     cashier.language_box.setCurrentIndex(cashier.language_box.findData("ar"))
-    frame(cashier, "arabic", "English, French and Arabic, right to left", 2.8)
+    frame(cashier, "arabic", "English, French and Arabic, right to left", 2.6)
     cashier.language_box.setCurrentIndex(cashier.language_box.findData("fr"))
-    frame(cashier, "french", "English, French and Arabic, right to left", 2.0)
+    frame(cashier, "french", "English, French and Arabic, right to left", 1.8)
     cashier.language_box.setCurrentIndex(cashier.language_box.findData("en"))
     settle()
     cashier.close()
 
-    admin = MainWindow({"id": 1, "username": "admin", "role": "admin"})
-    admin.resize(1440, 900)
-    admin.show()
+    boss = window(3, "youssef", "supervisor")
+    boss.show_page("delivery")
+    boss.delivery_supplier.setCurrentIndex(boss.delivery_supplier.findData(depot))
+    boss.delivery_note_input.setText("BL-2026-0412")
+    for code in ("48*6111000000001", "24*6111000000004", "12*6111000000003"):
+        boss.delivery_scan_input.setText(code); boss.delivery_scan()
+    frame(boss, "delivery", "Supervisors receive delivery notes: scan the cartons, confirm", 3.4)
+    boss.close()
+
+    admin = window(1, "admin", "admin")
+    admin.show_page("more")
+    frame(admin, "more", "More: every other page, as tiles", 2.4)
     admin.show_page("dashboard"); admin.refresh_all()
-    frame(admin, "dashboard", "The owner's dashboard: sales, profit, stock value, expiring batches", 3.6)
-    admin.show_page("products"); admin.refresh_all()
-    frame(admin, "products", "Products, prices, TVA rates, promotions and stock", 3.0)
+    frame(admin, "dashboard", "The owner's dashboard: sales, profit, stock value, expiring batches", 3.2)
 
     z = QDialog(admin)
     z.setWindowTitle(admin.t("End-of-day Z report"))
@@ -162,7 +196,7 @@ def run():
     text.setReadOnly(True)
     layout.addWidget(text, 1)
     z.show()
-    frame(z, "zreport", "End of day: the Z report by payment method and TVA rate", 4.2, over=admin)
+    frame(z, "zreport", "End of day: the Z report by payment method and TVA rate", 4.0, over=admin)
     z.close()
     admin.close()
 

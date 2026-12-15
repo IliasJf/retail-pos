@@ -55,7 +55,7 @@ class HomeScreen:
     def _make_tile(self, number, key, label, detail, handler, primary=False):
         button = QPushButton()
         button.setObjectName("homeTilePrimary" if primary else "homeTile")
-        button.setMaximumHeight(170)
+        button.setMaximumHeight(230)  # grow on big screens, up to a point
         button.setProperty("tileKey", key)
         button.setProperty("tileNumber", number)
         button.setFocusPolicy(Qt.NoFocus)
@@ -98,7 +98,7 @@ class HomeScreen:
             button = self._make_tile(index + 1, key, label, descriptions[key], handler, primary=key == "checkout")
             grid.addWidget(button, index // 5, index % 5)
             self.home_buttons.append(button)
-        layout.addLayout(grid)
+        layout.addLayout(grid, 3)
         hint = self._tt(QLabel(), "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.")
         hint.setObjectName("muted")
         layout.addWidget(hint)

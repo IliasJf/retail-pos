@@ -1,6 +1,6 @@
 """Assemble the README demo video from the frames make_demo_frames.py rendered.
 
-Run after tests/make_demo_frames.py (on Windows, for the Windows look):
+Run after tests/make_demo_frames.py:
     python tests/make_demo_video.py
 Needs ffmpeg and the Inter font. Writes ../docs/demo/retail-pos-demo.mp4 and poster.jpg.
 """
@@ -23,7 +23,11 @@ W, H = 1920, 1080
 GREEN, DEEP, MINT, WHITE = (25, 60, 44), (17, 43, 31), (224, 232, 227), (255, 255, 255)
 AREA_TOP, AREA_H, AREA_W = 34, 900, 1800  # where the app window goes
 CAPTION_Y = AREA_TOP + AREA_H + 18
-SCALE = min(AREA_W / 1925, AREA_H / 1050)
+
+
+def fit(img):
+    """Scale that fits a captured window into the video's app area, whatever size it was captured at."""
+    return min(AREA_W / img.width, AREA_H / img.height)
 
 
 def font(size, weight="SemiBold"):
@@ -77,21 +81,22 @@ def scene(entry):
     cx, cy = W / 2, AREA_TOP + AREA_H / 2
     if "behind" in entry:
         behind = Image.open(FR / entry["behind"])
-        place(canvas, behind, SCALE, cx, cy)
-        bw, bh = round(behind.width * SCALE), round(behind.height * SCALE)
+        scale = fit(behind)
+        place(canvas, behind, scale, cx, cy)
+        bw, bh = round(behind.width * scale), round(behind.height * scale)
         bx, by = round(cx - bw / 2), round(cy - bh / 2)
         dim = Image.new("L", (W, H), 0)
         ImageDraw.Draw(dim).rounded_rectangle((bx, by, bx + bw - 1, by + bh - 1), radius=18, fill=120)
         canvas.paste((8, 20, 14), (0, 0), dim)
         dialog = Image.open(FR / entry["file"])
-        place(canvas, dialog, min(SCALE * 1.08, (AREA_H - 40) / dialog.height), cx, cy, shadow=140)
+        place(canvas, dialog, min(scale * 1.08, (AREA_H - 40) / dialog.height), cx, cy, shadow=140)
     else:
-        place(canvas, Image.open(FR / entry["file"]), SCALE, cx, cy)
+        shot = Image.open(FR / entry["file"])
+        place(canvas, shot, fit(shot), cx, cy)
     caption(canvas, entry["caption"])
     return canvas
 
 
-POSTER_STILL = "s12.png"  # the register after a loyalty payment, with the change shown
 
 
 def poster(still):
@@ -111,7 +116,7 @@ def title_card():
     canvas.paste(icon, ((W - 220) // 2, 250), icon)
     for text, size, weight, y, fill in (("Retail POS", 104, "Bold", 500, WHITE),
                                         ("Point of sale and store management for shops and supermarkets", 40, "Regular", 650, MINT),
-                                        ("DH and TVA  ·  scale labels  ·  loyalty points  ·  English, French, Arabic", 34, "Regular", 720, (170, 196, 182))):
+                                        ("DH and TVA  ·  touch or keyboard  ·  loyalty points  ·  English, French, Arabic", 34, "Regular", 720, (170, 196, 182))):
         f = font(size, weight)
         d.text(((W - d.textlength(text, font=f)) / 2, y), text, font=f, fill=fill)
     return canvas
@@ -133,6 +138,8 @@ def end_card():
 
 
 scenes = json.loads((FR / "scenes.json").read_text(encoding="utf-8"))
+# The scene marked as the poster (the payment step with the change shown); else the middle one.
+POSTER_STILL = next((f"s{i:02d}.png" for i, e in enumerate(scenes) if e.get("poster")), f"s{len(scenes) // 2:02d}.png")
 plan = [{"still": "title.png", "seconds": 3.2}]
 title_card().save(OUT / "title.png")
 for i, entry in enumerate(scenes):
