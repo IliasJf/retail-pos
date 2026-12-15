@@ -119,6 +119,17 @@ EN = {
     "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.",
     "Press a tile's number, or Esc to go back.": "Press a tile's number, or Esc to go back.",
     "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).": "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).",
+    "Customer display": "Customer display",
+    "Full screen on monitor {n}": "Full screen on monitor {n}",
+    "Hello {name}": "Hello {name}",
+    "In a window (to try it)": "In a window (to try it)",
+    "Off": "Off",
+    "Paid with points: {amount}": "Paid with points: {amount}",
+    "Please wait a moment.": "Please wait a moment.",
+    "That monitor is not connected. The till works without the customer display.": "That monitor is not connected. The till works without the customer display.",
+    "This till is paused": "This till is paused",
+    "Welcome": "Welcome",
+    "{points} points": "{points} points",
 }
 
 FR = {
@@ -536,6 +547,17 @@ FR = {
     "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "Appuyez sur le numéro d'une tuile (0 pour la 10e), ou sur Entrée pour vendre. F10 revient ici depuis n'importe quelle page.",
     "Press a tile's number, or Esc to go back.": "Appuyez sur le numéro d'une tuile, ou sur Échap pour revenir.",
     "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).": "Le serveur est injoignable, le mot de passe ne peut pas être vérifié. Réessayez, ou déconnectez-vous (le ticket en cours sera perdu).",
+    "Customer display": "Afficheur client",
+    "Full screen on monitor {n}": "Plein écran sur l'écran {n}",
+    "Hello {name}": "Bonjour {name}",
+    "In a window (to try it)": "Dans une fenêtre (pour l'essayer)",
+    "Off": "Désactivé",
+    "Paid with points: {amount}": "Payé avec les points : {amount}",
+    "Please wait a moment.": "Merci de patienter un instant.",
+    "That monitor is not connected. The till works without the customer display.": "Cet écran n'est pas branché. La caisse fonctionne sans l'afficheur client.",
+    "This till is paused": "Cette caisse est en pause",
+    "Welcome": "Bienvenue",
+    "{points} points": "{points} points",
 }
 
 AR = {
@@ -952,4 +974,15 @@ AR = {
     "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "اضغط رقم الخانة (0 للعاشرة)، أو Enter للبيع. يعيدك F10 إلى هنا من أي صفحة.",
     "Press a tile's number, or Esc to go back.": "اضغط رقم الخانة، أو Esc للرجوع.",
     "The server can't be reached, so the password can't be checked. Try again, or log out (the ticket in progress will be lost).": "لا يمكن الوصول إلى الخادم، لذا لا يمكن التحقق من كلمة المرور. حاول مرة أخرى، أو سجّل الخروج (ستضيع التذكرة الجارية).",
+    "Customer display": "شاشة الزبون",
+    "Full screen on monitor {n}": "ملء الشاشة على الشاشة {n}",
+    "Hello {name}": "مرحباً {name}",
+    "In a window (to try it)": "في نافذة (للتجربة)",
+    "Off": "متوقف",
+    "Paid with points: {amount}": "مدفوع بالنقاط: {amount}",
+    "Please wait a moment.": "يرجى الانتظار لحظة.",
+    "That monitor is not connected. The till works without the customer display.": "هذه الشاشة غير موصولة. يعمل الصندوق بدون شاشة الزبون.",
+    "This till is paused": "هذا الصندوق متوقف مؤقتاً",
+    "Welcome": "مرحباً بكم",
+    "{points} points": "{points} نقطة",
 }

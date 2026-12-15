@@ -2,6 +2,10 @@
 
 ## Delivered modules
 
+### Customer display (not released yet)
+- A second monitor facing the customer (Settings → This register → Customer display: off, in a window to try it, or full screen on a chosen monitor). Shows Welcome when idle, the last item and the amount due while scanning, cash and change while paying, then Thank you; "This till is paused" while locked. Customer's first name and points only, never the phone. Follows the till's language and direction. If the monitor is missing the till works without it.
+- 135 automated tests and 134 Qt screen checks pass.
+
 ### 3.6.1 (December 2026)
 - Delivery notes show the time they were received in the store's local time (they were one hour behind in Morocco).
 - With a central server, if the server cannot be reached while a till is locked, the lock screen says so and offers Log out, so the till is never stuck. A server that refuses the password still keeps the till locked.

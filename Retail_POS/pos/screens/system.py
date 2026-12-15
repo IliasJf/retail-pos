@@ -66,6 +66,8 @@ class SystemScreens:
         self.till_name_input.setMaxLength(40)
         self.touch_mode_checkbox = self._tt(QCheckBox(), "Touch screen: number pad and large buttons on the register")
         self.touch_mode_checkbox.setChecked(self.touch_mode_enabled())
+        self.customer_display_combo = QComboBox()
+        self.fill_customer_display_choices()
         self.printer_box = QComboBox(); self.printer_box.addItem("", "")
         self._tt(self.printer_box, "Ask every time (print dialog)", ("setItemText", 0))
         for name in printing.available_printers():
@@ -89,6 +91,7 @@ class SystemScreens:
         form.addRow(self._tt(QLabel(), "This register"))
         form.addRow(self._tt(QLabel(), "Name of this till"), self.till_name_input)
         form.addRow(self.touch_mode_checkbox)
+        form.addRow(self._tt(QLabel(), "Customer display"), self.customer_display_combo)
         form.addRow(self._tt(QLabel(), "Receipt printer"), self.printer_box)
         form.addRow(self._tt(QLabel(), "Paper width"), self.receipt_width_box)
         form.addRow(self.auto_print_checkbox)
@@ -198,9 +201,34 @@ class SystemScreens:
         except Exception as exc: QMessageBox.warning(self, self.t("app"), str(exc)); return
         QMessageBox.information(self, self.t("app"), self.t("Password updated."))
 
+    def fill_customer_display_choices(self):
+        """Off, a normal window (to try it on one screen), and each connected monitor."""
+        from PySide6.QtGui import QGuiApplication
+        box = self.customer_display_combo
+        box.clear()
+        box.addItem(self.t("Off"), "off")
+        box.addItem(self.t("In a window (to try it)"), "window")
+        for index, screen in enumerate(QGuiApplication.screens()):
+            size = screen.geometry()
+            box.addItem(self.t("Full screen on monitor {n}").format(n=index + 1) + f" ({screen.name()}, {size.width()}×{size.height()})",
+                        f"screen:{index}")
+        current = str(network.get_local_preference("customer_display", "off") or "off")
+        box.setCurrentIndex(max(0, box.findData(current)))
+
+    def apply_customer_display(self):
+        if getattr(self, "customer_display", None) is not None:
+            self.customer_display.close()
+            self.customer_display.deleteLater()
+        self._make_customer_display()
+        choice = self.customer_display_combo.currentData()
+        if choice not in (None, "off") and self.customer_display is None:
+            QMessageBox.warning(self, self.t("Customer display"), self.t("That monitor is not connected. The till works without the customer display."))
+
     def save_printer_settings(self):
         network.set_local_preference("till_name", self.till_name_input.text().strip())
         network.set_local_preference("touch_mode", self.touch_mode_checkbox.isChecked())
+        network.set_local_preference("customer_display", self.customer_display_combo.currentData() or "off")
+        self.apply_customer_display()
         self.apply_touch_mode()
         self.refresh_till_status()
         printing.save_preferences(self.printer_box.currentData(), self.receipt_width_box.currentData(),

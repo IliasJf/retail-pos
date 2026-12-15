@@ -175,6 +175,18 @@ After sign-in the till opens on the home screen: one menu for everything, with n
 
 ![Home screen](../docs/screenshots/home.png)
 
+### Customer display
+
+A second monitor facing the customer, plugged into the till PC. Turn it on in **Settings → This register → Customer display** and pick the monitor (**In a window** lets you try it on one screen).
+
+- When the till is idle it shows the store name and **Welcome**.
+- While scanning: the last item in large type (name, quantity × price, line total), the latest lines and the **amount due**.
+- While paying: the cash received and the **change**; for a loyalty customer, their first name, their points and what was paid with points. The phone number is never shown.
+- After the sale: **Thank you** and the change for a few seconds, then Welcome again. While the till is locked it shows **This till is paused**.
+- It follows the till's language, including Arabic right to left. If the chosen monitor is unplugged, the till simply works without it.
+
+![Customer display](../docs/screenshots/customer-display.png)
+
 ### Lock the till
 
 **Ctrl+L** or the **Lock** tile covers the screen while you step away; nothing behind it can be clicked or typed into, and the ticket in progress is kept. The cashier who locked it unlocks with their password, or a supervisor or administrator types their own name and password. Wrong passwords count toward the normal sign-in lockout. Locking and unlocking (and who unlocked) are written to the activity log.
