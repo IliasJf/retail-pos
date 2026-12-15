@@ -2,7 +2,7 @@
 
 ## Delivered modules
 
-### Customer display (not released yet)
+### Customer display (3.7.0, December 2026)
 - A second monitor facing the customer (Settings → This register → Customer display: off, in a window to try it, or full screen on a chosen monitor). Shows Welcome when idle, the last item and the amount due while scanning, cash and change while paying, then Thank you; "This till is paused" while locked. Customer's first name and points only, never the phone. Follows the till's language and direction. If the monitor is missing the till works without it.
 - 135 automated tests and 134 Qt screen checks pass.
 
