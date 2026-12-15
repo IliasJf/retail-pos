@@ -94,7 +94,7 @@ class CheckoutScreen:
         self.sale_problem.setVisible(False)
         self.sale_problem_status = None
         layout.addWidget(self.sale_problem)
-        self.shortcut_help = self._tt(QLabel(), "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay · 12*barcode adds 12")
+        self.shortcut_help = self._tt(QLabel(), "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12")
         self.shortcut_help.setObjectName("fieldLabel")
         self.shortcut_help.setWordWrap(True)
         layout.addWidget(self.shortcut_help)
@@ -113,6 +113,10 @@ class CheckoutScreen:
         tools.addWidget(self.hold_sale_button)
         tools.addWidget(self.resume_sale_button)
         tools.addWidget(receipt_lookup)
+        override_label = "Override selected price" if self.is_manager() else "Request price override"
+        self.override_button = self._tt(QPushButton(), override_label)
+        self.override_button.clicked.connect(self.set_price_override)
+        tools.addWidget(self.override_button)
         tools.addStretch()
         layout.addWidget(self.tools_bar)
         layout.addWidget(self.held_sale_status)
@@ -132,10 +136,40 @@ class CheckoutScreen:
         columns.addWidget(sale_area, 1)
         self.checkout_page = page
 
-        payment = QFrame()
+        self.payment_frame = payment = QFrame()
         payment.setObjectName("paymentPanel")
-        payment.setFixedWidth(300)
-        payment_layout = QVBoxLayout(payment)
+        payment.setFixedWidth(260)
+        frame_layout = QVBoxLayout(payment)
+        frame_layout.setContentsMargins(0, 0, 0, 0)
+        self.payment_stack = QStackedWidget()
+        frame_layout.addWidget(self.payment_stack)
+        # While scanning: only the amount due and one Pay button.
+        ticket_side = QWidget()
+        ticket_layout = QVBoxLayout(ticket_side)
+        ticket_layout.setContentsMargins(18, 20, 18, 14)
+        ticket_layout.setSpacing(8)
+        self.ticket_caption = self._tt(QLabel(), "Amount due")
+        self.ticket_caption.setObjectName("fieldLabel")
+        self.ticket_total_label = QLabel(money(0))
+        self.ticket_total_label.setObjectName("checkoutTotal")
+        self.ticket_count_label = QLabel()
+        self.ticket_count_label.setObjectName("fieldLabel")
+        self.ticket_customer_label = QLabel()
+        self.ticket_customer_label.setObjectName("fieldLabel")
+        self.ticket_customer_label.setWordWrap(True)
+        self.pay_button = self._tt(QPushButton(), "Pay  (F12)")
+        self.pay_button.setObjectName("primary")
+        self.pay_button.setMinimumHeight(64)
+        self.pay_button.clicked.connect(self.start_payment)
+        for widget in (self.ticket_caption, self.ticket_total_label, self.ticket_count_label, self.ticket_customer_label):
+            ticket_layout.addWidget(widget)
+        ticket_layout.addStretch()
+        ticket_layout.addWidget(self.pay_button)
+        self.payment_stack.addWidget(ticket_side)
+        # The payment step: method, customer, points, coupon, cash and change.
+        payment_step = QWidget()
+        self.payment_stack.addWidget(payment_step)
+        payment_layout = QVBoxLayout(payment_step)
         payment_layout.setContentsMargins(0, 0, 0, 14)
         payment_layout.setSpacing(8)
         # The fields scroll on small screens (e.g. 1366x768) instead of being squeezed;
@@ -186,7 +220,21 @@ class CheckoutScreen:
         self.payment_label.setObjectName("fieldLabel")
         self.payment_combo = QComboBox()
         self.payment_combo.currentIndexChanged.connect(self.update_change)
+        self.payment_combo.currentIndexChanged.connect(self.sync_method_buttons)
+        self.payment_combo.hide()  # chosen with the big buttons below; kept as the single source of the method
         summary.addWidget(self.payment_label)
+        method_row = QHBoxLayout()
+        method_row.setSpacing(6)
+        self.method_buttons = {}
+        for value in ("Cash", "Card", "Other"):
+            button = QPushButton()
+            button.setObjectName("methodButton")
+            button.setCheckable(True)
+            button.setMinimumHeight(46)
+            button.clicked.connect(lambda checked=False, v=value: self.choose_method(v))
+            method_row.addWidget(button)
+            self.method_buttons[value] = button
+        summary.addLayout(method_row)
         summary.addWidget(self.payment_combo)
         coupon_row = QHBoxLayout()
         self.coupon_input = QLineEdit()
@@ -197,10 +245,6 @@ class CheckoutScreen:
         coupon_row.addWidget(self.coupon_input, 1)
         coupon_row.addWidget(apply_button)
         summary.addLayout(coupon_row)
-        override_label = "Override selected price" if self.is_manager() else "Request price override"
-        override_button = self._tt(QPushButton(), override_label)
-        override_button.clicked.connect(self.set_price_override)
-        summary.addWidget(override_button)
         self.offer_status = QLabel()
         self.offer_status.setObjectName("checkoutError")
         self.offer_status.setWordWrap(True)
@@ -213,6 +257,7 @@ class CheckoutScreen:
         self.cash_received.setDecimals(2)
         self.apply_currency_to_cash_box()
         self.cash_received.valueChanged.connect(self.update_change)
+        self.cash_received.findChild(QLineEdit).returnPressed.connect(self.complete_sale)
         self.quick_cash_row = QGridLayout()
         self.quick_cash_row.setSpacing(6)
         summary.addLayout(self.quick_cash_row)
@@ -232,9 +277,13 @@ class CheckoutScreen:
         self.complete_button.setObjectName("primary")
         self.complete_button.setMinimumHeight(44)
         self.complete_button.clicked.connect(self.complete_sale)
-        complete_row = QHBoxLayout()
+        self.back_button = self._tt(QPushButton(), "Back to ticket  (Esc)")
+        self.back_button.clicked.connect(self.back_to_ticket)
+        complete_row = QVBoxLayout()
         complete_row.setContentsMargins(18, 0, 18, 0)
+        complete_row.setSpacing(6)
         complete_row.addWidget(self.complete_button)
+        complete_row.addWidget(self.back_button)
         payment_layout.addLayout(complete_row)
         columns.addWidget(payment)
         self.page_map["checkout"] = page
@@ -246,8 +295,8 @@ class CheckoutScreen:
             self.scan_input.setFocus(); self.scan_input.selectAll()
         bindings = [("F1", focus_scan), ("F2", self.edit_selected_quantity), ("F3", self.open_product_search),
                     ("F4", self.set_exact_cash), ("F6", self.open_price_check), ("F8", self.hold_sale), ("F9", self.resume_sale),
-                    ("F12", self.complete_sale), ("Delete", self.remove_selected_line),
-                    ("Escape", self.clear_scan_input)]
+                    ("F12", self.pay_or_complete), ("Delete", self.remove_selected_line),
+                    ("Escape", self.escape_pressed)]
         self.checkout_shortcuts = []
         for key, handler in bindings:
             shortcut = QShortcut(QKeySequence(key), page)
@@ -275,7 +324,7 @@ class CheckoutScreen:
             button.setFocusPolicy(Qt.NoFocus)
             button.setMinimumHeight(36)
             button.setStyleSheet("padding:4px 2px;")
-            self.quick_cash_row.addWidget(button, index // 2, index % 2)
+            self.quick_cash_row.addWidget(button, index // 3, index % 3)
 
     def apply_currency_to_cash_box(self):
         """Show the symbol where the store wants it: '$ 12.00' or '12.00 DH'."""
@@ -284,7 +333,66 @@ class CheckoutScreen:
         else:
             self.cash_received.setSuffix(""); self.cash_received.setPrefix(currency_symbol() + " ")
 
+    # --- Payment step ------------------------------------------------------------
+    def payment_mode(self):
+        return hasattr(self, "payment_stack") and self.payment_stack.currentIndex() == 1
+
+    def start_payment(self):
+        if not self.cart:
+            self.show_scan_error(self.t("Scan a product first."))
+            self.scan_input.setFocus()
+            return
+        self.payment_stack.setCurrentIndex(1)
+        self.payment_frame.setFixedWidth(360)
+        self.sync_method_buttons()
+        if self.payment_combo.currentData() == "Cash":
+            self.cash_received.setFocus(); self.cash_received.selectAll()
+
+    def back_to_ticket(self):
+        if not hasattr(self, "payment_stack"):
+            return
+        self.payment_stack.setCurrentIndex(0)
+        self.payment_frame.setFixedWidth(260)
+        if getattr(self, "keypad_target", "scan") == "cash":
+            self.keypad_to_scan()
+        self.scan_input.setFocus()
+
+    def pay_or_complete(self):
+        if self.payment_mode():
+            self.complete_sale()
+        else:
+            self.start_payment()
+
+    def escape_pressed(self):
+        if self.payment_mode():
+            self.back_to_ticket()
+        else:
+            self.clear_scan_input()
+
+    def choose_method(self, value):
+        self.payment_combo.setCurrentIndex(max(0, self.payment_combo.findData(value)))
+        self.sync_method_buttons()
+        if value == "Cash":
+            self.cash_received.setFocus(); self.cash_received.selectAll()
+
+    def sync_method_buttons(self):
+        current = self.payment_combo.currentData() or "Cash"
+        for value, button in getattr(self, "method_buttons", {}).items():
+            button.setChecked(value == current)
+
+    def update_ticket_side(self):
+        if not hasattr(self, "ticket_total_label"):
+            return
+        self.ticket_total_label.setText(self.total_label.text())
+        count = len(self.cart)
+        self.ticket_count_label.setText(self.t("{n} lines on the ticket").format(n=count) if count else self.t("The ticket is empty."))
+        customer = self.customer_combo.currentData()
+        self.ticket_customer_label.setText(self.customer_combo.currentText() if customer is not None else "")
+        self.pay_button.setEnabled(bool(self.cart))
+
     def set_cash_received(self, amount):
+        if not self.payment_mode() and self.cart:
+            self.start_payment()
         self.payment_combo.setCurrentIndex(max(0, self.payment_combo.findData("Cash")))
         self.cash_received.setValue(float(amount))
         self.scan_input.setFocus()
@@ -292,6 +400,7 @@ class CheckoutScreen:
     def set_exact_cash(self):
         if self.checkout_quote:
             self.set_cash_received(self.amount_due())
+            self.cash_received.setFocus(); self.cash_received.selectAll()
 
     # --- Loyalty points --------------------------------------------------------
     def points_value(self):
@@ -374,7 +483,10 @@ class CheckoutScreen:
         else:
             parts.append(html.escape(self.t("Single computer")))
         parts.append(f"Retail POS {VERSION}")
-        self.till_status.setText("&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts))
+        text = "&nbsp;&nbsp;·&nbsp;&nbsp;".join(parts)
+        self.till_status.setText(text)
+        if hasattr(self, "home_status"):
+            self.home_status.setText(text)
 
     # --- Touch mode ----------------------------------------------------------
     def _make_touch_panel(self):
@@ -460,6 +572,8 @@ class CheckoutScreen:
         self.scan_input.setFocus()
 
     def keypad_to_cash(self):
+        if self.cart and not self.payment_mode():
+            self.start_payment()
         self.keypad_target = "cash"
         self.cash_entry = ""
         self.payment_combo.setCurrentIndex(max(0, self.payment_combo.findData("Cash")))
@@ -468,7 +582,7 @@ class CheckoutScreen:
     def keypad_press(self, key):
         if self.keypad_target == "cash":
             if key == "enter":
-                self.keypad_to_scan(); return
+                self.complete_sale(); return
             if key in ("C", "×"):
                 self.cash_entry = ""
             elif key == "⌫":
@@ -539,6 +653,8 @@ class CheckoutScreen:
             dialog.code.setText(text)
             dialog.check()
         if dialog.exec() == QDialog.Accepted and dialog.add_code:
+            if self.pages.currentIndex() != self.page_indices["checkout"]:
+                self.show_page("checkout")  # opened from the home screen: show the ticket it goes on
             self.scan_input.setText(dialog.add_code)
             self.scan_barcode()
         self.scan_input.setFocus()
@@ -721,6 +837,8 @@ class CheckoutScreen:
 
 
     def scan_barcode(self):
+        if self.payment_mode():  # another item: back to the ticket, the payment starts again after it
+            self.back_to_ticket()
         self.last_scan_entry = self.scan_input.text().strip()
         try:
             requested_qty, code = parse_scan_entry(self.scan_input.text())
@@ -873,6 +991,9 @@ class CheckoutScreen:
         tax_total = self.checkout_quote.get("tax_total", 0) if self.checkout_quote else 0
         self.tax_total_label.setText(f"{self.t('incl_tax')} {money(tax_total)}" if tax_total else "")
         self.update_change()
+        self.update_ticket_side()
+        if not self.cart and self.payment_mode():
+            self.back_to_ticket()
 
     def change_cart_qty(self, index, delta):
         if index >= len(self.cart): return
@@ -968,6 +1089,7 @@ class CheckoutScreen:
         self.cash_received.setValue(0)
         self.customer_combo.setCurrentIndex(0)
         self.points_to_redeem = 0
+        self.back_to_ticket()
 
 
     def complete_sale(self):

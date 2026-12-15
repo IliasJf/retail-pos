@@ -65,7 +65,7 @@ app.setStyleSheet(STYLESHEET)
 # Answer modal dialogs automatically so exec() never blocks.
 search_text = {"value": ""}
 approval = {"username": "", "password": ""}  # filled into a manager-approval dialog when set
-input_value = {"value": None}  # typed into the next number prompt when set
+input_value = {"value": None}  # typed into the next number (or text, if a str) prompt when set
 
 
 def answer_dialogs():
@@ -84,7 +84,9 @@ def answer_dialogs():
         return
     if isinstance(widget, QInputDialog):
         dialogs_seen.append(f"input: {title} :: {widget.labelText()[:80]}")
-        if input_value["value"] is not None:
+        if isinstance(input_value["value"], str):
+            widget.setTextValue(input_value["value"]); input_value["value"] = None
+        elif input_value["value"] is not None:
             widget.setDoubleValue(input_value["value"]); input_value["value"] = None
         widget.accept()
         return
@@ -183,9 +185,21 @@ def _():
     quick = [window.quick_cash_row.itemAt(i).widget().text() for i in range(window.quick_cash_row.count())]
     check("quick cash buttons built from settings", quick == ["Exact (F4)", "20.00 DH", "50.00 DH", "100.00 DH", "200.00 DH"], str(quick))
     before = len(db.list_sales())
+    window.back_to_ticket(); app.processEvents()
+    check("while scanning, only the total and Pay show on the side",
+          window.pay_button.isVisible() and not window.complete_button.isVisible() and not window.coupon_input.isVisible()
+          and window.ticket_total_label.text() == window.total_label.text(), window.ticket_total_label.text())
+    press(window.scan_input, Qt.Key_F12)
+    check("F12 opens the payment step (no sale yet)", window.payment_mode() and window.complete_button.isVisible()
+          and len(db.list_sales()) == before)
+    press(window.scan_input, Qt.Key_Escape)
+    check("Esc goes back to the ticket", not window.payment_mode() and window.pay_button.isVisible())
+    press(window.scan_input, Qt.Key_F4)
+    check("F4 opens payment with the exact cash", window.payment_mode() and abs(window.cash_received.value() - 38.50) < 0.001)
     press(window.scan_input, Qt.Key_F12)
     sales = db.list_sales()
-    check("F12 completes the sale", len(sales) == before + 1, f"{before} -> {len(sales)}")
+    check("F12 in the payment step completes the sale", len(sales) == before + 1, f"{before} -> {len(sales)}")
+    check("after the sale the till is back on the ticket", not window.payment_mode())
     sale, items = db.sale_detail(sales[0]["id"])
     check("sale stored with tax and currency", sale["total"] == 38.50 and sale["tax_total"] == 6.42 and sale["currency"] == "MAD",
           f"total {sale['total']} tax {sale['tax_total']} {sale['currency']}")
@@ -214,13 +228,16 @@ def _():
         conn.execute("UPDATE customers SET points=100 WHERE id=?", (customer,))
     window.refresh_customer_selector(); window.clear_checkout(); window.refresh_cart()
     window.scan_input.setText("2*6111000000001"); window.scan_barcode()
+    window.start_payment()  # customer and points are chosen in the payment step
     window.customer_combo.setCurrentIndex(window.customer_combo.findData(customer)); app.processEvents()
     check("Pay with points appears for a registered customer", window.points_button.isVisible())
     window.use_points(); app.processEvents()  # the dialog is accepted with the suggested maximum (100 points)
     check("points reduce the amount due", window.amount_due() == 2.0 and "10.00 DH" in window.points_status.text(),
           f"{window.amount_due()} / {window.points_status.text()}")
     check("big amount-due figure shows what is left after points", window.total_label.text() == "2.00 DH", window.total_label.text())
-    window.payment_combo.setCurrentIndex(window.payment_combo.findData("Card"))
+    window.start_payment(); app.processEvents()
+    window.method_buttons["Card"].click(); app.processEvents()
+    check("Card button selects card payment", window.payment_combo.currentData() == "Card" and not window.cash_received.isEnabled())
     before = len(db.list_sales())
     press(window.scan_input, Qt.Key_F12)
     sale = db.sale_detail(db.list_sales(1)[0]["id"])[0]
@@ -276,10 +293,11 @@ def _():
     supervisor = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
     supervisor.show(); app.processEvents()
     pages = set(supervisor.page_map)
-    check("supervisor gets register, returns, reports and Z report pages", pages == {"dashboard", "checkout", "cash", "returns", "reports", "settings"},
+    check("supervisor gets home, register, returns, reports, delivery notes and Z report pages",
+          pages == {"home", "more", "dashboard", "checkout", "cash", "returns", "reports", "delivery", "settings"},
           ", ".join(sorted(pages)))
     check("supervisor changes prices directly", "Override selected price" in [b.text() for b in supervisor.findChildren(QPushButton)])
-    check("supervisor role shown in the sidebar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
+    check("supervisor role shown in the top bar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
     supervisor.open_z_report()
     supervisor.refresh_reports(); supervisor.refresh_returns()
     check("supervisor sees every cashier's sales in Reports", supervisor.report_table.rowCount() >= 1, str(supervisor.report_table.rowCount()))
@@ -390,6 +408,190 @@ def _():
     network.set_local_preference("touch_mode", False)
     window.apply_touch_mode(); app.processEvents()
     check("touch mode off hides the pad again", not window.touch_panel.isVisible() and window.shortcut_help.isVisible())
+
+
+@step("home screen")
+def _():
+    db.create_user("cashier7", "password123", "cashier")
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); app.processEvents()
+    check("the till opens on the home screen", till.pages.currentIndex() == till.page_indices["home"])
+    keys = [key for key, _, _ in till.home_tiles()]
+    check("cashier tiles: no refund, no delivery notes",
+          keys == ["checkout", "price_check", "receipt_lookup", "cash", "open_drawer", "lock", "more", "logout"], ", ".join(keys))
+    check("tiles are numbered in order", [b.property("tileNumber") for b in till.home_buttons] == list(range(1, 9)))
+    check("no page links under the tiles any more", not till.page_map["home"].findChildren(QPushButton, "homeLink"))
+    QTest.keyClick(till.page_map["home"], Qt.Key_7); app.processEvents()
+    check("More opens a page of tiles: Dashboard and Settings for a cashier",
+          till.pages.currentIndex() == till.page_indices["more"] and list(till.more_buttons) == ["dashboard", "settings"],
+          ", ".join(till.more_buttons))
+    QTest.keyClick(till.page_map["more"], Qt.Key_Escape); app.processEvents()
+    check("Esc on More goes back home", till.pages.currentIndex() == till.page_indices["home"])
+    check("home status line shows the cashier", "Cashier: cashier7" in till.home_status.text(), till.home_status.text())
+    QTest.keyClick(till.page_map["home"], Qt.Key_1); app.processEvents()
+    check("key 1 opens Sell", till.pages.currentIndex() == till.page_indices["checkout"])
+    till.show_page("home"); app.processEvents()
+    QTest.keyClick(till.page_map["home"], Qt.Key_Return); app.processEvents()
+    check("Enter opens Sell", till.pages.currentIndex() == till.page_indices["checkout"])
+    till.show_page("home"); app.processEvents()
+    QTest.keyClick(till.page_map["home"], Qt.Key_4); app.processEvents()
+    check("key 4 is the 4th tile shown (Cash management for a cashier)", till.pages.currentIndex() == till.page_indices["cash"])
+    till.close()
+    boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    boss.show(); app.processEvents()
+    keys = [key for key, _, _ in boss.home_tiles()]
+    check("one menu: no left sidebar, the top bar has Home", not hasattr(boss, "sidebar") and boss.top_bar.isVisible())
+    check("supervisor's More page: Dashboard, Sales Reports, Settings", list(boss.more_buttons) == ["dashboard", "reports", "settings"],
+          ", ".join(boss.more_buttons))
+    boss.show_page("more"); QTest.keyClick(boss.page_map["more"], Qt.Key_2); app.processEvents()
+    check("a More tile opens its page (key 2 = Sales Reports) and the Home button appears",
+          boss.pages.currentIndex() == boss.page_indices["reports"] and boss.home_button.isVisible())
+    boss.home_button.click(); app.processEvents()
+    check("Home button goes back to the tiles", boss.pages.currentIndex() == boss.page_indices["home"] and not boss.home_button.isVisible())
+    boss.show_page("checkout"); boss.raise_(); boss.activateWindow(); QTest.qWaitForWindowActive(boss, 2000)
+    boss.scan_input.setFocus(); QTest.keyClick(boss.scan_input, Qt.Key_F10); app.processEvents()
+    check("F10 goes home from the register", boss.pages.currentIndex() == boss.page_indices["home"])
+    check("supervisor sees all ten tiles, More before Log out",
+          keys == ["checkout", "price_check", "returns", "receipt_lookup", "delivery", "cash", "open_drawer", "lock", "more", "logout"], ", ".join(keys))
+    boss.show_page("home"); QTest.keyClick(boss.page_map["home"], Qt.Key_0); app.processEvents()
+    check("key 0 is the 10th tile (Log out)", not boss.isVisible())
+    boss.close()
+
+
+@step("lock the till")
+def _():
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1500)  # let the start-of-shift prompts finish first
+    till.raise_(); till.activateWindow(); QTest.qWaitForWindowActive(till, 2000)
+    till.show_page("checkout"); app.processEvents()
+    till.scan_input.setText("6111000000001"); till.scan_barcode(); app.processEvents()
+    till.scan_input.setFocus(); app.processEvents()
+    QTest.keyClick(till.scan_input, Qt.Key_L, Qt.ControlModifier); app.processEvents()
+    check("Ctrl+L locks the till", till.is_locked() and till.lock_overlay.isVisible())
+    check("the screen behind is disabled while locked", not till.centralWidget().isEnabled())
+    check("lock is in the activity log", db.activity_log(1)[0]["action"] == "TILL_LOCK")
+    seen = len(dialogs_seen)
+    QTest.keyClick(till.lock_overlay.password, Qt.Key_F6); QTest.keyClick(till.scan_input, Qt.Key_F6)
+    app.processEvents(); QTest.qWait(400)
+    opened = [d for d in dialogs_seen[seen:] if "Price check" in d]
+    check("shortcuts do nothing while locked (F6 opened no price check)", not opened, str(opened))
+    till.lock_overlay.password.setText("wrong"); till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("wrong password: says so and stays locked", till.is_locked() and "Wrong password." in till.lock_overlay.error.text(),
+          till.lock_overlay.error.text())
+    till.lock_overlay.username.setText("cashier1"); till.lock_overlay.password.setText("password123")
+    till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("another cashier cannot unlock", till.is_locked() and "Only cashier7" in till.lock_overlay.error.text(), till.lock_overlay.error.text())
+    db.reset_login_failures()
+    till.lock_overlay.username.setText("super1"); till.lock_overlay.password.setText("password123")
+    QTest.keyClick(till.lock_overlay.password, Qt.Key_Return); app.processEvents()
+    check("a supervisor unlocks it (Enter in the password box)", not till.is_locked() and till.centralWidget().isEnabled())
+    check("the ticket in progress is still there", any(item["name"] == "Sidi Ali 1.5L" for item in till.cart), str([i["name"] for i in till.cart]))
+    entry = db.activity_log(1)[0]
+    check("unlock is logged with who unlocked", (entry["action"], entry["details"]) == ("TILL_UNLOCK", "by super1"), str(dict(entry)))
+    till.lock_till(); till.lock_overlay.password.setText("password123"); till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("the cashier unlocks with their own password; the user box was reset to them",
+          not till.is_locked() and till.lock_overlay.username.text() == "cashier7")
+    till.clear_checkout(); till.close()
+
+
+@step("open drawer with no sale")
+def _():
+    boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    boss.show(); QTest.qWait(1500)
+    input_value["value"] = "Change for the safe"
+    boss.open_drawer_no_sale(); QTest.qWait(400)
+    row = db.activity_log(1)[0]
+    check("supervisor: reason asked, opening recorded", (row["action"], row["details"]) == ("DRAWER_OPEN", "Change for the safe"), str(dict(row)))
+    check("printer missing: told so, opening still recorded",
+          any("drawer" in d.lower() and "recorded" in d.lower() for d in dialogs_seen[-3:]), str(dialogs_seen[-3:]))
+    boss.close()
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1500)
+    input_value["value"] = "Customer needs change"
+    approval.update(username="super1", password="password123")
+    till.open_drawer_no_sale(); QTest.qWait(600)
+    row = db.activity_log(1)[0]
+    check("cashier: a supervisor approves the opening", row["action"] == "DRAWER_OPEN" and "approved by super1" in row["details"], str(dict(row)))
+    report = db.get_z_report()
+    check("Z report counts the openings", report["drawer_opens"] >= 2, str(report.get("drawer_opens")))
+    till.close()
+
+
+@step("delivery note")
+def _():
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1200)
+    check("a cashier cannot open Delivery notes", "delivery" not in till.page_map and "delivery" not in till.more_buttons)
+    till.close()
+    boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    boss.show(); QTest.qWait(1500)
+    from unittest.mock import patch
+    with patch.object(db, "supplier_names", return_value=[]):
+        boss.show_page("delivery"); app.processEvents()
+    check("no supplier yet: says where to add one", "Add a supplier" in boss.delivery_message.text(), boss.delivery_message.text())
+    depot = db.create_supplier("Depot")
+    boss.refresh_delivery()
+    boss.delivery_supplier.setCurrentIndex(boss.delivery_supplier.findData(depot))
+    before = db.find_product_by_barcode("6111000000003")["stock"]
+    for code in ("12*6111000000003", "12*6111000000003"):
+        boss.delivery_scan_input.setText(code); boss.delivery_scan()
+    check("same product twice: one line of 24", boss.delivery_table.rowCount() == 1 and boss.delivery_lines[0]["quantity"] == 24,
+          str(boss.delivery_lines))
+    check("unit cost defaults to the product's cost", boss.delivery_lines[0]["unit_cost"] == 9)
+    boss.delivery_scan_input.setText("0000"); boss.delivery_scan()
+    check("unknown code: says so, no line added", boss.delivery_table.rowCount() == 1 and "0000" in boss.delivery_message.text(),
+          boss.delivery_message.text())
+    boss.delivery_note_input.setText("BL-7"); boss.confirm_delivery(); QTest.qWait(300)
+    check("confirm: stock goes up by 24", db.find_product_by_barcode("6111000000003")["stock"] == before + 24)
+    check("confirmed note appears in past notes, form cleared",
+          boss.delivery_history.rowCount() >= 1 and boss.delivery_history.item(0, 1).text() == "BL-7" and not boss.delivery_lines)
+    boss.delivery_scan_input.setText("6111000000003"); boss.delivery_scan()
+    boss.delivery_note_input.setText("bl-7"); boss.confirm_delivery(); QTest.qWait(300)
+    check("same note again is refused and the lines are kept",
+          any("already received" in d for d in dialogs_seen[-2:]) and len(boss.delivery_lines) == 1, str(dialogs_seen[-2:]))
+    boss.delivery_lines.clear(); boss.refresh_delivery_lines()
+    tea = db.find_product_by_barcode("6111000000003")["id"]
+    db.save_product_unit(tea, "Carton 12", 12, "16111000000003", "admin")
+    boss.delivery_scan_input.setText("2*16111000000003"); boss.delivery_scan()
+    check("scanning a carton barcode counts the pieces inside (2 cartons of 12 = 24)",
+          len(boss.delivery_lines) == 1 and boss.delivery_lines[0]["quantity"] == 24, str(boss.delivery_lines))
+    check("a carton line costs the piece cost, not the carton cost", boss.delivery_lines[0]["unit_cost"] == 9, str(boss.delivery_lines))
+    boss.delivery_lines.clear(); boss.refresh_delivery_lines()
+    boss.close()
+
+
+@step("price check from the home screen")
+def _():
+    window.clear_checkout(); window.show_page("home"); app.processEvents()
+    from pos.dialogs import PriceCheckDialog
+    original = PriceCheckDialog.exec
+
+    def add_water(dialog):
+        dialog.add_code = "6111000000001"
+        return 1
+    PriceCheckDialog.exec = add_water
+    try:
+        window.open_price_check(); app.processEvents()
+    finally:
+        PriceCheckDialog.exec = original
+    check("Add to ticket from the home screen opens the register with the item",
+          window.pages.currentIndex() == window.page_indices["checkout"] and len(window.cart) == 1)
+    window.clear_checkout()
+
+
+@step("payment step")
+def _():
+    window.clear_checkout(); window.show_page("checkout"); app.processEvents()
+    window.scan_input.setText("6111000000001"); window.scan_barcode()
+    window.start_payment(); app.processEvents()
+    window.scan_input.setText("6111000000001"); window.scan_barcode(); app.processEvents()
+    check("scanning during payment goes back to the ticket", not window.payment_mode() and window.cart[0]["qty"] == 2)
+    window.start_payment(); window.cash_received.setValue(20); app.processEvents()
+    before = len(db.list_sales())
+    edit = window.cash_received.findChild(QLineEdit)
+    QTest.keyClick(edit, Qt.Key_Return); app.processEvents()
+    check("Enter in cash received completes the sale", len(db.list_sales()) == before + 1 and not window.cart)
+    check("price override button is above the ticket", window.override_button.parent() is window.tools_bar)
 
 
 @step("small screen (1366x768)")

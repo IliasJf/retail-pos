@@ -5,10 +5,15 @@ QMainWindow, QDialog, QWidget {
     background:#f4f7f6; color:#243b32; font-family:"Segoe UI"; font-size:14px;
 }
 QLabel { background:transparent; }
-QFrame#sidebar { background:#ffffff; border-right:1px solid #e0e8e3; }
+QFrame#topBar { background:#ffffff; border-bottom:1px solid #e0e8e3; }
+QPushButton#homeButton { background:#e6f1ea; color:#174b34; border:1px solid #cfe3d6; border-radius:8px; padding:8px 14px; font-weight:600; }
+QPushButton#homeButton:hover { background:#d8ebdf; }
+QLabel#homeGroup { color:#5b7064; font-size:12px; font-weight:700; letter-spacing:1px; }
+QPushButton#homeLink { background:#ffffff; border:1px solid #d3dfd7; border-radius:8px; padding:8px 14px; color:#193c2c; }
+QPushButton#homeLink:hover { border-color:#1c6847; background:#f6fbf8; }
 #navigation, #navigation QWidget { background:#ffffff; }
 #brand { color:#174b36; font-size:20px; font-weight:700; padding:2px 8px; }
-#userLabel { color:#52665b; font-size:12px; padding:12px 8px 2px; }
+#userLabel { color:#52665b; font-size:13px; padding:0 4px; }
 #sidebarDivider { background:#e0e8e3; }
 QToolButton#navHeading, QPushButton#navHeading {
     color:#65756b; background:transparent; border:0; padding:4px 8px;
@@ -22,9 +27,9 @@ QPushButton#nav:hover { background:#f0f5f1; color:#173c2d; }
 QPushButton#nav:checked { background:#e4f2e8; color:#174b34; font-weight:600; border-color:#d5e8da; }
 QPushButton#navHeading:hover { background:transparent; color:#173c2d; }
 QPushButton#nav:focus, QToolButton#navHeading:focus, QPushButton#navHeading:focus { border:1px solid #679479; }
-QPushButton#logout { background:transparent; border:0; text-align:left; color:#52665b; padding:10px 8px; }
+QPushButton#logout { background:transparent; border:1px solid #d3dfd7; border-radius:8px; color:#52665b; padding:8px 12px; }
 QPushButton#logout:hover { background:#f0f5f1; }
-#pageTitle { font-size:27px; font-weight:700; color:#193c2c; }
+#pageTitle { font-size:22px; font-weight:700; color:#193c2c; }
 QFrame#statCard { background:#ffffff; border:1px solid #e0e8e3; border-radius:10px; }
 QLabel#cardTitle { color:#5b7164; font-size:12px; }
 QLabel#cardValue { color:#1d4631; font-size:28px; font-weight:700; }
@@ -36,6 +41,23 @@ QLabel#fieldLabel { font-size:12px; color:#5b7164; }
 QLabel#checkoutTotal { font-size:38px; font-weight:700; color:#174b34; }
 QLabel#changeAmount { color:#276b46; font-size:14px; font-weight:600; }
 QLabel#checkoutError { color:#a33d36; font-size:12px; }
+QPushButton#homeTile { background:#ffffff; border:1px solid #d3dfd7; border-radius:12px; min-height:140px; min-width:150px; text-align:left; }
+QPushButton#homeTile[compact="true"] { min-height:96px; }
+QPushButton#homeTile:hover { border-color:#1c6847; background:#f6fbf8; }
+QPushButton#homeTile:pressed { background:#dfeee4; }
+QLabel#homeTileNumber { color:#1c6847; background:#e6f1ea; border-radius:11px; min-width:22px; max-width:22px; min-height:22px; max-height:22px; qproperty-alignment:AlignCenter; font-weight:700; font-size:13px; }
+QLabel#homeTileLabel { color:#193c2c; font-size:19px; font-weight:600; background:transparent; }
+QLabel#homeTileDetail { color:#5b7064; font-size:13px; background:transparent; }
+QPushButton#homeTilePrimary { background:#1c6847; border:1px solid #1c6847; border-radius:12px; min-height:140px; min-width:150px; }
+QPushButton#homeTilePrimary:hover { background:#17573b; }
+QPushButton#homeTilePrimary QLabel#homeTileLabel, QPushButton#homeTilePrimary QLabel#homeTileDetail { color:#ffffff; }
+QPushButton#homeTilePrimary QLabel#homeTileNumber { color:#1c6847; background:#ffffff; }
+QWidget#lockOverlay { background:rgba(16, 42, 30, 0.95); }
+QFrame#lockCard { background:#ffffff; border-radius:14px; }
+QLabel#lockTitle { font-size:22px; font-weight:700; color:#193c2c; }
+QLabel#lockError { color:#a33d36; font-weight:600; }
+QPushButton#methodButton { background:#ffffff; border:1px solid #d3dfd7; border-radius:8px; font-size:15px; font-weight:600; color:#193c2c; }
+QPushButton#methodButton:checked { background:#1c6847; border-color:#1c6847; color:#ffffff; }
 QLabel#tillStatus { color:#4d6656; font-size:12px; }
 QWidget[touch="true"] QPushButton { min-height:40px; font-size:14px; padding:4px 8px; }
 QFrame#touchPanel QPushButton { padding:2px 4px; font-size:13px; }

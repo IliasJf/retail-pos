@@ -154,6 +154,16 @@ class PurchaseBody(BaseModel):
     username: str
     paid_amount: float = Field(default=0, ge=0)
 
+class DeliveryNoteBody(BaseModel):
+    supplier_id: int
+    lines: list[dict]
+    delivery_note: str
+
+class DrawerOpenBody(BaseModel):
+    reason: str
+    approver: str = ""
+    password: str = ""
+
 class SupplierPaymentBody(BaseModel):
     amount: float = Field(gt=0)
     note: str = ""
@@ -284,6 +294,37 @@ def login(body: LoginBody):
         raise HTTPException(401, "Invalid username or password")
     token = SESSIONS.create(user)
     return {"token": token, "user": user}
+
+
+class UnlockBody(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/auth/check")
+def auth_check(body: LoginBody, user=Depends(current_user)):
+    # Checks a password for a signed-in till without creating a session.
+    try:
+        checked = db.check_password(body.username, body.password)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc))
+    if not checked:
+        raise HTTPException(401, "Invalid username or password")
+    return checked
+
+
+@app.post("/till/lock")
+def till_lock(user=Depends(current_user)):
+    db.log_till_lock(user["username"])
+    return {"ok": True}
+
+
+@app.post("/till/unlock")
+def till_unlock(body: UnlockBody, user=Depends(current_user)):
+    try:
+        return {"unlocked_by": db.unlock_till(user["username"], body.username, body.password)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/auth/logout")
@@ -734,6 +775,36 @@ def purchase_receive(body: PurchaseBody, user=Depends(admin_user)):
         pid, total = db.receive_purchase(body.supplier_id, body.lines, user["username"], body.paid_amount)
         return {"purchase_id": pid, "total": total}
     except Exception as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.get("/delivery-notes/suppliers")
+def delivery_note_suppliers(user=Depends(manager_user)):
+    return db.supplier_names()
+
+
+@app.get("/delivery-notes")
+def delivery_notes(limit: int = 100, user=Depends(manager_user)):
+    return [dict(r) for r in db.list_delivery_notes(limit)]
+
+
+@app.post("/delivery-notes")
+def delivery_note_receive(body: DeliveryNoteBody, user=Depends(manager_user)):
+    # Supervisors and administrators receive goods against a delivery note; nothing is paid here.
+    if not body.delivery_note.strip():
+        raise HTTPException(400, "Enter the delivery note number.")
+    try:
+        pid, total = db.receive_purchase(body.supplier_id, body.lines, user["username"], 0, body.delivery_note)
+        return {"purchase_id": pid, "total": total}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/drawer/open")
+def drawer_open(body: DrawerOpenBody, user=Depends(current_user)):
+    try:
+        return db.record_drawer_open(user["username"], user["role"], body.reason, body.approver or None, body.password or None)
+    except ValueError as exc:
         raise HTTPException(400, str(exc))
 
 

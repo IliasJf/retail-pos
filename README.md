@@ -7,6 +7,7 @@
 Point-of-sale and store management for small shops and supermarkets, built with Python, PySide6 (Qt) and SQLite. Runs on one Windows PC, or on several registers sharing a central server on the shop's network.
 
 - Barcode and weighing-scale checkout with keyboard shortcuts, product search and quick cash buttons
+- A home screen with numbered tiles for the till's jobs; lock the till (Ctrl+L); open the drawer with no sale (logged, approved); delivery notes for receiving goods
 - When a product can't be sold, the register says why (switched off, no stock, expired) and a supervisor can fix it at the till; price check (F6), a till status line and a touch-screen mode with a number pad
 - TVA per product (prices include tax), receipts with ICE and tax breakdown, configurable currency (MAD/DH, USD, EUR…)
 - Stock, batches and expiry (FEFO), stocktaking, purchases, suppliers, promotions and coupons
@@ -26,8 +27,8 @@ Point-of-sale and store management for small shops and supermarkets, built with 
 | ![Dashboard](docs/screenshots/dashboard.png) | ![Receipt](docs/screenshots/receipt.png) |
 | **Products** | **Arabic, right-to-left** |
 | ![Products](docs/screenshots/products.png) | ![Arabic checkout](docs/screenshots/checkout-arabic.png) |
-| **Touch mode, with a product that can't be sold** | |
-| ![Touch mode](docs/screenshots/touch-mode.png) | |
+| **Home screen** | **Touch mode, with a product that can't be sold** |
+| ![Home screen](docs/screenshots/home.png) | ![Touch mode](docs/screenshots/touch-mode.png) |
 
 ### What a cashier and a supervisor see
 

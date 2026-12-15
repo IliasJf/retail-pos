@@ -71,6 +71,10 @@ window.resize(1366, 768)
 window.show()
 
 
+from pos import network
+network.set_local_preference("till_name", "Caisse 1")  # not this computer's name
+
+
 def settle():
     for _ in range(5):
         app.processEvents()
@@ -146,6 +150,15 @@ def cashier_screens():
 
 def supervisor_screens():
     supervisor = open_as(3, "youssef", "supervisor")
+    supervisor.show_page("home")
+    shot(supervisor, "home.png")
+    depot = db.create_supplier("Depot Casablanca")
+    supervisor.show_page("delivery")
+    supervisor.delivery_supplier.setCurrentIndex(supervisor.delivery_supplier.findData(depot))
+    supervisor.delivery_note_input.setText("BL-2026-0412")
+    for code in ("24*6111000000001", "12*6111000000003"):
+        supervisor.delivery_scan_input.setText(code); supervisor.delivery_scan()
+    shot(supervisor, "delivery-note.png")
     supervisor.show_page("reports"); supervisor.refresh_reports()
     shot(supervisor, "supervisor-reports.png")
     supervisor.close()

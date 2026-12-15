@@ -349,7 +349,7 @@ def initialize():
             "sales": {"cashier": "TEXT NOT NULL DEFAULT ''", "amount_tendered": "MONEY NOT NULL DEFAULT 0", "change_due": "MONEY NOT NULL DEFAULT 0", "customer_id": "INTEGER", "shift_id": "INTEGER", "receipt_store": "TEXT NOT NULL DEFAULT ''", "tax_total": "MONEY NOT NULL DEFAULT 0", "receipt_tax_id": "TEXT NOT NULL DEFAULT ''", "receipt_address": "TEXT NOT NULL DEFAULT ''", "points_redeemed": "INTEGER NOT NULL DEFAULT 0", "points_value": "MONEY NOT NULL DEFAULT 0"},
             "sale_items": {"cost_price": "REAL NOT NULL DEFAULT 0", "price_adjustment": "TEXT NOT NULL DEFAULT ''", "receipt_unit": "TEXT NOT NULL DEFAULT ''", "tax_rate": "REAL NOT NULL DEFAULT 0", "tax_amount": "MONEY NOT NULL DEFAULT 0"},
             "returns": {"shift_id": "INTEGER", "approved_by": "TEXT NOT NULL DEFAULT ''", "points_restored": "INTEGER NOT NULL DEFAULT 0", "points_refund_value": "MONEY NOT NULL DEFAULT 0"},
-            "purchases": {"paid_amount": "MONEY NOT NULL DEFAULT 0"},
+            "purchases": {"paid_amount": "MONEY NOT NULL DEFAULT 0", "delivery_note": "TEXT NOT NULL DEFAULT ''"},
             "stock_movements": {"username": "TEXT DEFAULT ''"},
             "users": {"must_change_password": "INTEGER NOT NULL DEFAULT 0"},
             "return_items": {"tax_amount": "MONEY NOT NULL DEFAULT 0"},
@@ -360,6 +360,14 @@ def initialize():
                 if name not in existing:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
         _allow_supervisor_role(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS drawer_openings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            shift_id INTEGER,
+            username TEXT NOT NULL,
+            approved_by TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
         conn.execute("""CREATE TABLE IF NOT EXISTS login_failures (
             account TEXT PRIMARY KEY,
             failures INTEGER NOT NULL DEFAULT 0,
@@ -537,6 +545,10 @@ def verify_login(username, password):
         payload = network.request("POST", "/auth/login", json_data={"username": username.strip(), "password": password})
         network.set_token(payload.get("token"))
         return payload.get("user")
+    return _verify_credentials(username, password)
+
+
+def _verify_credentials(username, password):
     key = username.strip().casefold()
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")  # two tills guessing at once still count every attempt
@@ -549,6 +561,36 @@ def verify_login(username, password):
         return None
     return {"id": row["id"], "username": row["username"], "role": row["role"],
             "must_change_password": bool(row["must_change_password"])}
+
+
+def check_password(username, password):
+    """Like verify_login, with the same lockout counting, but never signs anyone in (unlocking a till)."""
+    if network.enabled():
+        return network.request("POST", "/auth/check", json_data={"username": username.strip(), "password": password})
+    return _verify_credentials(username, password)
+
+
+def log_till_lock(username):
+    if network.enabled():
+        network.request("POST", "/till/lock", json_data={})
+        return
+    with connect() as conn:
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "TILL_LOCK", ""))
+
+
+def unlock_till(locked_user, username, password):
+    """The cashier who locked the till, or any supervisor or administrator, unlocks it. Returns who unlocked."""
+    if network.enabled():
+        return network.request("POST", "/till/unlock", json_data={"username": username.strip(), "password": password})["unlocked_by"]
+    user = check_password(username, password)
+    if not user:
+        raise ValueError("Wrong password.")
+    if user["username"] != locked_user and user["role"] not in MANAGER_ROLES:
+        raise ValueError(f"Only {locked_user} or a supervisor or administrator can unlock this till.")
+    details = "" if user["username"] == locked_user else f"by {user['username']}"
+    with connect() as conn:
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (locked_user, "TILL_UNLOCK", details))
+    return user["username"]
 
 
 def session_user(user_id):
@@ -1616,9 +1658,13 @@ def list_suppliers():
             FROM suppliers s ORDER BY s.name""").fetchall()
 
 
-def receive_purchase(supplier_id, lines, username, paid_amount=0.0):
+def receive_purchase(supplier_id, lines, username, paid_amount=0.0, delivery_note=""):
+    delivery_note = str(delivery_note or "").strip()[:40]
     if network.enabled():
-        r = network.request("POST", "/purchases", json_data={"supplier_id": supplier_id, "lines": lines, "username": username, "paid_amount": paid_amount})
+        if delivery_note:  # supervisors receive delivery notes; plain purchases stay administrator-only
+            r = network.request("POST", "/delivery-notes", json_data={"supplier_id": supplier_id, "lines": lines, "delivery_note": delivery_note})
+        else:
+            r = network.request("POST", "/purchases", json_data={"supplier_id": supplier_id, "lines": lines, "username": username, "paid_amount": paid_amount})
         return int(r["purchase_id"]), float(r["total"])
     if not lines:
         raise ValueError("Add at least one product to the purchase.")
@@ -1627,6 +1673,9 @@ def receive_purchase(supplier_id, lines, username, paid_amount=0.0):
         supplier = conn.execute("SELECT * FROM suppliers WHERE id=?", (supplier_id,)).fetchone()
         if not supplier:
             raise ValueError("Supplier not found.")
+        if delivery_note and conn.execute("SELECT 1 FROM purchases WHERE supplier_id=? AND lower(delivery_note)=lower(?)",
+                                          (supplier_id, delivery_note)).fetchone():
+            raise ValueError(f"Delivery note {delivery_note} from {supplier['name']} was already received.")
         total = 0.0
         normalized = []
         for line in lines:
@@ -1655,8 +1704,8 @@ def receive_purchase(supplier_id, lines, username, paid_amount=0.0):
         paid_amount = float(paid_amount or 0)
         if paid_amount < 0 or paid_amount > total + 1e-9:
             raise ValueError("The amount paid must be between zero and the purchase total.")
-        cur = conn.execute("INSERT INTO purchases(supplier_id,supplier_name,total,paid_amount,created_by) VALUES(?,?,?,?,?)",
-                           (supplier_id, supplier["name"], _c(total), _c(paid_amount), username))
+        cur = conn.execute("INSERT INTO purchases(supplier_id,supplier_name,total,paid_amount,created_by,delivery_note) VALUES(?,?,?,?,?,?)",
+                           (supplier_id, supplier["name"], _c(total), _c(paid_amount), username, delivery_note))
         purchase_id = cur.lastrowid
         for product, qty, cost, expiry_date, batch_number, entered_qty, entered_cost, unit_name, factor in normalized:
             conn.execute("INSERT INTO purchase_items(purchase_id,product_id,product_name,quantity,unit_cost,line_total) VALUES(?,?,?,?,?,?)",
@@ -1665,7 +1714,8 @@ def receive_purchase(supplier_id, lines, username, paid_amount=0.0):
             _add_batch(conn, product["id"], qty, batch_number or f"PO{purchase_id}-{product['id']}", expiry_date, purchase_id)
             conn.execute("INSERT INTO stock_movements(product_id,product_name,movement_type,quantity,note,username) VALUES(?,?,?,?,?,?)",
                          (product["id"], product["name"], "PURCHASE", qty, f"Purchase #{purchase_id}", username))
-        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "PURCHASE", f"Purchase #{purchase_id}; total ${total:.2f}"))
+        details = f"Purchase #{purchase_id}; total ${total:.2f}" + (f"; delivery note {delivery_note}" if delivery_note else "")
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "PURCHASE", details))
         return purchase_id, round(total, 2)
 
 
@@ -1692,6 +1742,23 @@ def list_purchases(limit=200):
         return network.request("GET", "/purchases", params={"limit": limit})
     with connect() as conn:
         return conn.execute("SELECT * FROM purchases ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+
+
+def supplier_names():
+    """Supplier ids and names only, for the delivery-note screen (supervisors cannot see supplier accounts)."""
+    if network.enabled():
+        return network.request("GET", "/delivery-notes/suppliers")
+    with connect() as conn:
+        return [{"id": row["id"], "name": row["name"]} for row in conn.execute("SELECT id,name FROM suppliers ORDER BY id")]
+
+
+def list_delivery_notes(limit=100):
+    if network.enabled():
+        return network.request("GET", "/delivery-notes", params={"limit": limit})
+    with connect() as conn:
+        return conn.execute("""SELECT p.id,p.supplier_name,p.delivery_note,p.total,p.created_by,p.created_at,
+                                      (SELECT COUNT(*) FROM purchase_items i WHERE i.purchase_id=p.id) AS line_count
+                               FROM purchases p WHERE p.delivery_note<>'' ORDER BY p.id DESC LIMIT ?""", (int(limit),)).fetchall()
 
 
 def _business_clock(conn):
@@ -1766,7 +1833,10 @@ def _z_report(conn, business_date, today):
     taxes = [{"rate": float(row["rate"]), "sales_gross": row["sales_gross"], "sales_tax": row["sales_tax"],
               "refund_gross": row["refund_gross"], "refund_tax": row["refund_tax"],
               "net_tax": round_money(to_decimal(row["sales_tax"]) - to_decimal(row["refund_tax"]))} for row in tax_rows]
+    drawer_opens = conn.execute("SELECT COUNT(*) FROM drawer_openings WHERE date(created_at,'localtime')=?",
+                                (business_date,)).fetchone()[0]
     return {
+        "drawer_opens": int(drawer_opens),
         "taxes": taxes, "tax_total": sale_total(row["net_tax"] for row in taxes),
         "id": None, "business_date": business_date, "store": store[0] if store else "Retail POS",
         "closed_at": None, "closed_by": None, "payments": [dict(row) for row in tender_rows],
@@ -1876,7 +1946,32 @@ def cash_shift_summary(shift_id):
         cash_out = conn.execute("SELECT COALESCE(SUM(amount),0)/100.0 FROM cash_movements WHERE shift_id=? AND movement_type='CASH_OUT'", (shift_id,)).fetchone()[0]
         cash_refunds = conn.execute("SELECT COALESCE(SUM(r.refund_total),0)/100.0 FROM returns r WHERE r.shift_id=? AND r.refund_method='Cash'", (shift_id,)).fetchone()[0]
         expected = round(float(shift["opening_cash"])+float(cash_sales)+float(cash_in)-float(cash_out)-float(cash_refunds), 2)
-        return {"shift": shift, "cash_sales": float(cash_sales), "cash_in": float(cash_in), "cash_out": float(cash_out), "cash_refunds": float(cash_refunds), "expected_cash": expected}
+        drawer_opens = conn.execute("SELECT COUNT(*) FROM drawer_openings WHERE shift_id=?", (shift_id,)).fetchone()[0]
+        return {"shift": shift, "cash_sales": float(cash_sales), "cash_in": float(cash_in), "cash_out": float(cash_out), "cash_refunds": float(cash_refunds), "expected_cash": expected,
+                "drawer_opens": int(drawer_opens)}
+
+
+def record_drawer_open(cashier, role, reason, approver=None, password=None):
+    """Open the drawer with no sale: managers directly, cashiers with a different manager's password."""
+    reason = str(reason or "").strip()[:120]
+    if network.enabled():
+        return network.request("POST", "/drawer/open", json_data={"reason": reason, "approver": approver or "", "password": password or ""})
+    if not reason:
+        raise ValueError("Enter why the drawer is opened.")
+    if role in MANAGER_ROLES:
+        approved_by = cashier
+    elif approver and password:
+        approved_by = _verify_supervisor(cashier, approver, password)
+    else:
+        raise ValueError("Approval requires a different active administrator or supervisor.")
+    shift = active_shift(cashier)
+    shift_id = shift["id"] if shift else None
+    with connect() as conn:
+        conn.execute("INSERT INTO drawer_openings(shift_id,username,approved_by,reason) VALUES(?,?,?,?)",
+                     (shift_id, cashier, approved_by, reason))
+        details = reason + (f"; approved by {approved_by}" if approved_by != cashier else "")
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (cashier, "DRAWER_OPEN", details))
+    return {"ok": True, "approved_by": approved_by, "shift_id": shift_id}
 
 
 def close_cash_shift(cashier, counted_cash):
