@@ -545,6 +545,10 @@ def verify_login(username, password):
         payload = network.request("POST", "/auth/login", json_data={"username": username.strip(), "password": password})
         network.set_token(payload.get("token"))
         return payload.get("user")
+    return _verify_credentials(username, password)
+
+
+def _verify_credentials(username, password):
     key = username.strip().casefold()
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")  # two tills guessing at once still count every attempt
@@ -557,6 +561,36 @@ def verify_login(username, password):
         return None
     return {"id": row["id"], "username": row["username"], "role": row["role"],
             "must_change_password": bool(row["must_change_password"])}
+
+
+def check_password(username, password):
+    """Like verify_login, with the same lockout counting, but never signs anyone in (unlocking a till)."""
+    if network.enabled():
+        return network.request("POST", "/auth/check", json_data={"username": username.strip(), "password": password})
+    return _verify_credentials(username, password)
+
+
+def log_till_lock(username):
+    if network.enabled():
+        network.request("POST", "/till/lock", json_data={})
+        return
+    with connect() as conn:
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (username, "TILL_LOCK", ""))
+
+
+def unlock_till(locked_user, username, password):
+    """The cashier who locked the till, or any supervisor or administrator, unlocks it. Returns who unlocked."""
+    if network.enabled():
+        return network.request("POST", "/till/unlock", json_data={"username": username.strip(), "password": password})["unlocked_by"]
+    user = check_password(username, password)
+    if not user:
+        raise ValueError("Wrong password.")
+    if user["username"] != locked_user and user["role"] not in MANAGER_ROLES:
+        raise ValueError(f"Only {locked_user} or a supervisor or administrator can unlock this till.")
+    details = "" if user["username"] == locked_user else f"by {user['username']}"
+    with connect() as conn:
+        conn.execute("INSERT INTO activity_log(username,action,details) VALUES(?,?,?)", (locked_user, "TILL_UNLOCK", details))
+    return user["username"]
 
 
 def session_user(user_id):

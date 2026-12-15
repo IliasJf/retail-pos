@@ -296,6 +296,37 @@ def login(body: LoginBody):
     return {"token": token, "user": user}
 
 
+class UnlockBody(BaseModel):
+    username: str
+    password: str
+
+
+@app.post("/auth/check")
+def auth_check(body: LoginBody, user=Depends(current_user)):
+    # Checks a password for a signed-in till without creating a session.
+    try:
+        checked = db.check_password(body.username, body.password)
+    except ValueError as exc:
+        raise HTTPException(429, str(exc))
+    if not checked:
+        raise HTTPException(401, "Invalid username or password")
+    return checked
+
+
+@app.post("/till/lock")
+def till_lock(user=Depends(current_user)):
+    db.log_till_lock(user["username"])
+    return {"ok": True}
+
+
+@app.post("/till/unlock")
+def till_unlock(body: UnlockBody, user=Depends(current_user)):
+    try:
+        return {"unlocked_by": db.unlock_till(user["username"], body.username, body.password)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
 @app.post("/auth/logout")
 def logout(user=Depends(signed_in_user), authorization: str | None = Header(default=None)):
     SESSIONS.revoke(_bearer_token(authorization))
