@@ -118,7 +118,7 @@ class SaleStatusTests(unittest.TestCase):
 class SaleFixServerTests(unittest.TestCase):
     def setUp(self):
         try:
-            from fastapi.testclient import TestClient
+            import fastapi  # noqa: F401
         except ImportError:
             self.skipTest("fastapi is not installed")
         self.tmp = tempfile.TemporaryDirectory()
@@ -130,26 +130,29 @@ class SaleFixServerTests(unittest.TestCase):
         db.create_user("super1", "password123", "supervisor")
         self.pid = db.save_product(None, "6111", "Bulut 1.5L", "Home", 15, 23.80, 10, None, "admin")
         db.delete_product(self.pid)
-        from server.api import app
-        self.client = TestClient(app)
+        # Calls the route functions directly, so the test needs no HTTP client package.
+        from server import api
+        self.api = api
 
     def tearDown(self):
         self.patch.stop()
         self.tmp.cleanup()
 
-    def login(self, username):
-        token = self.client.post("/auth/login", json={"username": username, "password": "password123"}).json()["token"]
-        return {"Authorization": f"Bearer {token}"}
+    def test_routes_come_before_the_product_id_route(self):
+        paths = [route.path for route in self.api.app.routes]
+        self.assertLess(paths.index("/products/sale-status"), paths.index("/products/{product_id}"))
 
     def test_server_applies_the_same_rules(self):
-        cashier = self.login("cashier1")
-        status = self.client.get("/products/sale-status", params={"code": "6111"}, headers=cashier).json()
+        from fastapi import HTTPException
+        cashier = {"username": "cashier1", "role": "cashier"}
+        status = self.api.product_sale_status("6111", cashier)
         self.assertEqual(status["problems"], ["switched_off"])
-        refused = self.client.post(f"/products/{self.pid}/sale-fix", json={"action": "switch_on"}, headers=cashier)
-        self.assertEqual(refused.status_code, 400)
-        approved = self.client.post(f"/products/{self.pid}/sale-fix", headers=cashier,
-                                    json={"action": "switch_on", "approver": "super1", "password": "password123"})
-        self.assertEqual((approved.status_code, approved.json()["approved_by"]), (200, "super1"))
+        with self.assertRaises(HTTPException) as refused:
+            self.api.product_sale_fix(self.pid, self.api.SaleFixBody(action="switch_on"), cashier)
+        self.assertEqual(refused.exception.status_code, 400)
+        approved = self.api.product_sale_fix(
+            self.pid, self.api.SaleFixBody(action="switch_on", approver="super1", password="password123"), cashier)
+        self.assertEqual(approved["approved_by"], "super1")
 
 
 if __name__ == "__main__":
