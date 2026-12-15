@@ -653,6 +653,8 @@ class CheckoutScreen:
             dialog.code.setText(text)
             dialog.check()
         if dialog.exec() == QDialog.Accepted and dialog.add_code:
+            if self.pages.currentIndex() != self.page_indices["checkout"]:
+                self.show_page("checkout")  # opened from the home screen: show the ticket it goes on
             self.scan_input.setText(dialog.add_code)
             self.scan_barcode()
         self.scan_input.setFocus()

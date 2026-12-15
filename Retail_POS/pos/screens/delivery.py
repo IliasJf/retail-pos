@@ -93,6 +93,7 @@ class DeliveryScreen:
             self.delivery_message.setText(self.t("No product has the code {code}.").format(code=code))
             return
         self.delivery_message.clear()
+        quantity *= float(product.get("scan_factor") or 1)  # a carton barcode counts the pieces inside
         for line in self.delivery_lines:
             if line["product_id"] == product["id"]:
                 line["quantity"] += quantity

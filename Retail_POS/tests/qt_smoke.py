@@ -541,7 +541,33 @@ def _():
     check("same note again is refused and the lines are kept",
           any("already received" in d for d in dialogs_seen[-2:]) and len(boss.delivery_lines) == 1, str(dialogs_seen[-2:]))
     boss.delivery_lines.clear(); boss.refresh_delivery_lines()
+    tea = db.find_product_by_barcode("6111000000003")["id"]
+    db.save_product_unit(tea, "Carton 12", 12, "16111000000003", "admin")
+    boss.delivery_scan_input.setText("2*16111000000003"); boss.delivery_scan()
+    check("scanning a carton barcode counts the pieces inside (2 cartons of 12 = 24)",
+          len(boss.delivery_lines) == 1 and boss.delivery_lines[0]["quantity"] == 24, str(boss.delivery_lines))
+    check("a carton line costs the piece cost, not the carton cost", boss.delivery_lines[0]["unit_cost"] == 9, str(boss.delivery_lines))
+    boss.delivery_lines.clear(); boss.refresh_delivery_lines()
     boss.close()
+
+
+@step("price check from the home screen")
+def _():
+    window.clear_checkout(); window.show_page("home"); app.processEvents()
+    from pos.dialogs import PriceCheckDialog
+    original = PriceCheckDialog.exec
+
+    def add_water(dialog):
+        dialog.add_code = "6111000000001"
+        return 1
+    PriceCheckDialog.exec = add_water
+    try:
+        window.open_price_check(); app.processEvents()
+    finally:
+        PriceCheckDialog.exec = original
+    check("Add to ticket from the home screen opens the register with the item",
+          window.pages.currentIndex() == window.page_indices["checkout"] and len(window.cart) == 1)
+    window.clear_checkout()
 
 
 @step("payment step")
