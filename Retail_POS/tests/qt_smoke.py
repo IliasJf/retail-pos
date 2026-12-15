@@ -307,7 +307,9 @@ def _():
     check("manager approval at the till switches it on and puts it on the ticket",
           not till.sale_problem.isVisible() and any(item["name"] == "Bulut 1.5L" for item in till.cart),
           f"{till.sale_problem_text.text()} / {[i['name'] for i in till.cart]}")
-    check("the fix is in the activity log with the approver", "approved by super9" in db.activity_log(1)[0]["details"])
+    fixes = [row for row in db.activity_log(20) if row["action"] == "SALE_FIX"]
+    check("the fix is in the activity log with the approver", bool(fixes) and "approved by super9" in fixes[0]["details"],
+          str([(row["action"], row["details"]) for row in db.activity_log(5)]))
     till.close()
 
     lait = db.save_product(None, "21200663", "Lait 1L", "Dairy", 5, 7.50, 0, None, "admin", tax_rate=7)
