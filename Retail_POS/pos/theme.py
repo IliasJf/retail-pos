@@ -41,13 +41,14 @@ QLabel#fieldLabel { font-size:12px; color:#5b7164; }
 QLabel#checkoutTotal { font-size:38px; font-weight:700; color:#174b34; }
 QLabel#changeAmount { color:#276b46; font-size:14px; font-weight:600; }
 QLabel#checkoutError { color:#a33d36; font-size:12px; }
-QPushButton#homeTile { background:#ffffff; border:1px solid #d3dfd7; border-radius:12px; min-height:96px; min-width:150px; text-align:left; }
+QPushButton#homeTile { background:#ffffff; border:1px solid #d3dfd7; border-radius:12px; min-height:140px; min-width:150px; text-align:left; }
+QPushButton#homeTile[compact="true"] { min-height:96px; }
 QPushButton#homeTile:hover { border-color:#1c6847; background:#f6fbf8; }
 QPushButton#homeTile:pressed { background:#dfeee4; }
 QLabel#homeTileNumber { color:#1c6847; background:#e6f1ea; border-radius:11px; min-width:22px; max-width:22px; min-height:22px; max-height:22px; qproperty-alignment:AlignCenter; font-weight:700; font-size:13px; }
 QLabel#homeTileLabel { color:#193c2c; font-size:19px; font-weight:600; background:transparent; }
 QLabel#homeTileDetail { color:#5b7064; font-size:13px; background:transparent; }
-QPushButton#homeTilePrimary { background:#1c6847; border:1px solid #1c6847; border-radius:12px; min-height:96px; min-width:150px; }
+QPushButton#homeTilePrimary { background:#1c6847; border:1px solid #1c6847; border-radius:12px; min-height:140px; min-width:150px; }
 QPushButton#homeTilePrimary:hover { background:#17573b; }
 QPushButton#homeTilePrimary QLabel#homeTileLabel, QPushButton#homeTilePrimary QLabel#homeTileDetail { color:#ffffff; }
 QPushButton#homeTilePrimary QLabel#homeTileNumber { color:#1c6847; background:#ffffff; }

@@ -90,7 +90,7 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
         """Pages this user may open, or None for every page (administrator)."""
         if self.is_admin():
             return None
-        pages = {"home", "dashboard", "checkout", "cash", "settings"}
+        pages = {"home", "more", "dashboard", "checkout", "cash", "settings"}
         if self.is_manager():
             pages |= {"returns", "reports", "delivery"}
         return pages
@@ -152,7 +152,7 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
             self._make_finance(); self._make_labels(); self._make_activity(); self._make_users()
         self._make_settings()
         self.page_indices = {}
-        for key in ["home", "dashboard", "checkout", "delivery", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
+        for key in ["home", "more", "dashboard", "checkout", "delivery", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
             if key in self.page_map:
                 self.page_indices[key] = self.pages.count()
                 self.pages.addWidget(self.page_map[key])
@@ -325,6 +325,8 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
         self.home_button.setVisible(key != "home")
         if key == "home":
             self.refresh_home()
+        if key == "more":
+            self.refresh_more()
         if key == "checkout":
             self.refresh_cart()
             self.refresh_till_status()

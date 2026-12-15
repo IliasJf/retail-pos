@@ -4,7 +4,7 @@ Large numbered tiles for the everyday jobs, filtered by role. Keys 1-9 open a ti
 The sidebar stays available for everything else.
 """
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 
 class HomePage(QWidget):
@@ -31,6 +31,7 @@ class HomeScreen:
         ("cash", "Cash management", False, "Shift, cash in and out, closing count"),
         ("open_drawer", "Open drawer", False, "Open the cash drawer with no sale"),
         ("lock", "Lock", False, "Lock the till while you step away"),
+        ("more", "More", False, "Dashboard, reports, settings and other pages"),
         ("logout", "Log out", False, "End your session on this till"),
     ]
 
@@ -45,12 +46,42 @@ class HomeScreen:
             "cash": lambda: self.show_page("cash"),
             "open_drawer": lambda: self.open_drawer_no_sale(),
             "lock": lambda: self.lock_till(),
+            "more": lambda: self.show_page("more"),
             "logout": lambda: self.logout(),
         }
         return [(key, label, handlers[key]) for key, label, managers_only, _ in self.HOME_TILES
                 if self.is_manager() or not managers_only]
 
+    def _make_tile(self, number, key, label, detail, handler, primary=False):
+        button = QPushButton()
+        button.setObjectName("homeTilePrimary" if primary else "homeTile")
+        button.setMaximumHeight(170)
+        button.setProperty("tileKey", key)
+        button.setProperty("tileNumber", number)
+        button.setFocusPolicy(Qt.NoFocus)
+        button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        button.clicked.connect(lambda checked=False, run=handler: run())
+        inner = QVBoxLayout(button)
+        inner.setContentsMargins(16, 12, 16, 12)
+        badge = QLabel(str(number % 10))
+        badge.setObjectName("homeTileNumber")
+        badge.setVisible(number <= 10)  # keys 1-9 and 0 reach the first ten tiles
+        title = self._tt(QLabel(), label)
+        title.setObjectName("homeTileLabel")
+        description = self._tt(QLabel(), detail)
+        description.setObjectName("homeTileDetail")
+        for widget in (badge, title, description):
+            widget.setAttribute(Qt.WA_TransparentForMouseEvents)
+        title.setWordWrap(True)
+        description.setWordWrap(True)
+        inner.addWidget(badge, 0, Qt.AlignLeading | Qt.AlignTop)
+        inner.addStretch()
+        inner.addWidget(title)
+        inner.addWidget(description)
+        return button
+
     def _make_home(self):
+        self._make_more()
         page = HomePage(self._home_key)
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -64,74 +95,63 @@ class HomeScreen:
         self.home_buttons = []
         descriptions = {key: text for key, _, _, text in self.HOME_TILES}
         for index, (key, label, handler) in enumerate(self.home_tiles()):
-            number = index + 1
-            button = QPushButton()
-            button.setObjectName("homeTilePrimary" if key == "checkout" else "homeTile")
-            button.setMaximumHeight(170)
-            button.setProperty("tileKey", key)
-            button.setProperty("tileNumber", number)
-            button.setFocusPolicy(Qt.NoFocus)
-            button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-            button.clicked.connect(lambda checked=False, run=handler: run())
-            inner = QVBoxLayout(button)
-            inner.setContentsMargins(16, 12, 16, 12)
-            badge = QLabel(str(number))
-            badge.setObjectName("homeTileNumber")
-            badge.setAttribute(Qt.WA_TransparentForMouseEvents)
-            title = self._tt(QLabel(), label)
-            title.setObjectName("homeTileLabel")
-            title.setAttribute(Qt.WA_TransparentForMouseEvents)
-            title.setWordWrap(True)
-            inner.addWidget(badge, 0, Qt.AlignLeading | Qt.AlignTop)
-            inner.addStretch()
-            inner.addWidget(title)
-            detail = self._tt(QLabel(), descriptions[key])
-            detail.setObjectName("homeTileDetail")
-            detail.setAttribute(Qt.WA_TransparentForMouseEvents)
-            detail.setWordWrap(True)
-            inner.addWidget(detail)
-            grid.addWidget(button, index // 3, index % 3)
+            button = self._make_tile(index + 1, key, label, descriptions[key], handler, primary=key == "checkout")
+            grid.addWidget(button, index // 5, index % 5)
             self.home_buttons.append(button)
         layout.addLayout(grid)
-        hint = self._tt(QLabel(), "Press a tile's number, or Enter to sell. F10 comes back here from any page.")
+        hint = self._tt(QLabel(), "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.")
         hint.setObjectName("muted")
         layout.addWidget(hint)
-        layout.addSpacing(6)
-        self._make_home_links(layout)
         layout.addStretch(1)
         self.page_map["home"] = page
 
-    def _make_home_links(self, layout):
-        """The other pages this role may open, one row per group (replaces the old left-hand menu)."""
+    def _make_more(self):
+        """More: the other pages this role may open, as tiles (Dashboard, Sales Reports, Settings, and the
+        administrator's stock, business and system pages)."""
+        page = HomePage(self._more_key)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(14)
+        grid = QGridLayout()
+        grid.setSpacing(14)
         tile_keys = {key for key, _, _, _ in self.HOME_TILES} | {"home"}
+        self.more_buttons = {}
+        index = 0
         for group_key, keys in self.nav_sections:
-            keys = [key for key in keys if key not in tile_keys]
-            if not keys:
-                continue
-            row = QHBoxLayout()
-            row.setSpacing(8)
-            heading = QLabel()
-            heading.setObjectName("homeGroup")
-            heading.setFixedWidth(150)
-            row.addWidget(heading)
             for key in keys:
-                button = QPushButton()
-                button.setObjectName("homeLink")
-                button.setCheckable(True)
-                button.setFocusPolicy(Qt.NoFocus)
-                button.clicked.connect(lambda checked=False, k=key: self.show_page(k))
-                row.addWidget(button)
-                self.nav_buttons[key] = button
-            row.addStretch(1)
-            layout.addLayout(row)
-            self.nav_groups[group_key] = (heading, None, keys)
+                if key in tile_keys:
+                    continue
+                button = self._make_tile(index + 1, key, key, group_key, lambda k=key: self.show_page(k))
+                button.setProperty("compact", True)
+                button.setMaximumHeight(130)
+                grid.addWidget(button, index // 5, index % 5)
+                self.more_buttons[key] = button
+                index += 1
+        layout.addLayout(grid)
+        hint = self._tt(QLabel(), "Press a tile's number, or Esc to go back.")
+        hint.setObjectName("muted")
+        layout.addWidget(hint)
+        layout.addStretch(1)
+        self.page_map["more"] = page
+
+    def _more_key(self, key):
+        if key == Qt.Key_Escape:
+            self.show_page("home")
+            return True
+        buttons = list(self.more_buttons.values())
+        if Qt.Key_0 <= key <= Qt.Key_9:
+            index = 9 if key == Qt.Key_0 else key - Qt.Key_1
+            if index < len(buttons):
+                buttons[index].click()
+                return True
+        return False
 
     def _home_key(self, key):
         if key in (Qt.Key_Return, Qt.Key_Enter):
             self.show_page("checkout")
             return True
-        if Qt.Key_1 <= key <= Qt.Key_9:
-            index = key - Qt.Key_1
+        if Qt.Key_0 <= key <= Qt.Key_9:
+            index = 9 if key == Qt.Key_0 else key - Qt.Key_1
             if index < len(self.home_buttons):
                 self.home_buttons[index].click()
                 return True
@@ -140,3 +160,6 @@ class HomeScreen:
     def refresh_home(self):
         self.refresh_till_status()
         self.page_map["home"].setFocus()
+
+    def refresh_more(self):
+        self.page_map["more"].setFocus()

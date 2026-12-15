@@ -168,9 +168,9 @@ Type `12*` before a barcode to add 12 at once. Quick cash buttons (Settings → 
 
 After sign-in the till opens on the home screen: one menu for everything, with no separate left-hand menu.
 
-- Nine numbered tiles for the jobs at the till: **Sell**, **Price check**, **Refund**, **Receipt lookup**, **Delivery notes**, **Cash management**, **Open drawer**, **Lock** and **Log out**. A cashier does not see Refund or Delivery notes.
-- Press a tile's number (1–9) or tap it. **Enter** goes straight to Sell.
-- The other pages your role may open (Dashboard, Sales Reports, Settings and, for an administrator, Products, Stock, Customers, Suppliers, Users…) are listed under the tiles, grouped by Store, Stock, Business and System.
+- Ten numbered tiles: **Sell**, **Price check**, **Refund**, **Receipt lookup**, **Delivery notes**, **Cash management**, **Open drawer**, **Lock**, **More** and **Log out**. A cashier does not see Refund or Delivery notes.
+- Press a tile's number (1–9, and 0 for the tenth) or tap it. **Enter** goes straight to Sell.
+- **More** opens the other pages your role may open, as tiles: Dashboard, Sales Reports, Settings and, for an administrator, Products, Stock, Customers, Suppliers, Users… **Esc** goes back.
 - Every page has a top bar with **Home (F10)**, the page name, who is signed in and **Log out**.
 
 ![Home screen](../docs/screenshots/home.png)

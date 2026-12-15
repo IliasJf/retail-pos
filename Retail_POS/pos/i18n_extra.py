@@ -113,6 +113,11 @@ EN = {
     "{n} lines on the ticket": "{n} lines on the ticket",
     "The ticket is empty.": "The ticket is empty.",
     "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12": "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12",
+    "More": "More",
+    "more": "More",
+    "Dashboard, reports, settings and other pages": "Dashboard, reports, settings and other pages",
+    "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.",
+    "Press a tile's number, or Esc to go back.": "Press a tile's number, or Esc to go back.",
 }
 
 FR = {
@@ -524,6 +529,11 @@ FR = {
     "{n} lines on the ticket": "{n} lignes sur le ticket",
     "The ticket is empty.": "Le ticket est vide.",
     "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12": "F1 scanner · F2 quantité · F3 rechercher · F4 montant exact · F6 info prix · Suppr retirer · F8 mettre en attente · F9 reprendre · F12 payer, F12 encore pour terminer · Échap retour · 12*code ajoute 12",
+    "More": "Plus",
+    "more": "Plus",
+    "Dashboard, reports, settings and other pages": "Tableau de bord, rapports, paramètres et autres pages",
+    "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "Appuyez sur le numéro d'une tuile (0 pour la 10e), ou sur Entrée pour vendre. F10 revient ici depuis n'importe quelle page.",
+    "Press a tile's number, or Esc to go back.": "Appuyez sur le numéro d'une tuile, ou sur Échap pour revenir.",
 }
 
 AR = {
@@ -934,4 +944,9 @@ AR = {
     "{n} lines on the ticket": "{n} أسطر في التذكرة",
     "The ticket is empty.": "التذكرة فارغة.",
     "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12": "F1 مسح · F2 الكمية · F3 بحث · F4 المبلغ بالضبط · F6 التحقق من السعر · Del حذف السطر · F8 تعليق · F9 استئناف · F12 دفع، F12 مرة أخرى للإنهاء · Esc رجوع · 12*باركود يضيف 12",
+    "More": "المزيد",
+    "more": "المزيد",
+    "Dashboard, reports, settings and other pages": "لوحة التحكم والتقارير والإعدادات وصفحات أخرى",
+    "Press a tile's number (0 for the 10th), or Enter to sell. F10 comes back here from any page.": "اضغط رقم الخانة (0 للعاشرة)، أو Enter للبيع. يعيدك F10 إلى هنا من أي صفحة.",
+    "Press a tile's number, or Esc to go back.": "اضغط رقم الخانة، أو Esc للرجوع.",
 }

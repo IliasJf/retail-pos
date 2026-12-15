@@ -294,7 +294,7 @@ def _():
     supervisor.show(); app.processEvents()
     pages = set(supervisor.page_map)
     check("supervisor gets home, register, returns, reports, delivery notes and Z report pages",
-          pages == {"home", "dashboard", "checkout", "cash", "returns", "reports", "delivery", "settings"},
+          pages == {"home", "more", "dashboard", "checkout", "cash", "returns", "reports", "delivery", "settings"},
           ", ".join(sorted(pages)))
     check("supervisor changes prices directly", "Override selected price" in [b.text() for b in supervisor.findChildren(QPushButton)])
     check("supervisor role shown in the top bar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
@@ -418,8 +418,15 @@ def _():
     check("the till opens on the home screen", till.pages.currentIndex() == till.page_indices["home"])
     keys = [key for key, _, _ in till.home_tiles()]
     check("cashier tiles: no refund, no delivery notes",
-          keys == ["checkout", "price_check", "receipt_lookup", "cash", "open_drawer", "lock", "logout"], ", ".join(keys))
-    check("tiles are numbered in order", [b.property("tileNumber") for b in till.home_buttons] == list(range(1, 8)))
+          keys == ["checkout", "price_check", "receipt_lookup", "cash", "open_drawer", "lock", "more", "logout"], ", ".join(keys))
+    check("tiles are numbered in order", [b.property("tileNumber") for b in till.home_buttons] == list(range(1, 9)))
+    check("no page links under the tiles any more", not till.page_map["home"].findChildren(QPushButton, "homeLink"))
+    QTest.keyClick(till.page_map["home"], Qt.Key_7); app.processEvents()
+    check("More opens a page of tiles: Dashboard and Settings for a cashier",
+          till.pages.currentIndex() == till.page_indices["more"] and list(till.more_buttons) == ["dashboard", "settings"],
+          ", ".join(till.more_buttons))
+    QTest.keyClick(till.page_map["more"], Qt.Key_Escape); app.processEvents()
+    check("Esc on More goes back home", till.pages.currentIndex() == till.page_indices["home"])
     check("home status line shows the cashier", "Cashier: cashier7" in till.home_status.text(), till.home_status.text())
     QTest.keyClick(till.page_map["home"], Qt.Key_1); app.processEvents()
     check("key 1 opens Sell", till.pages.currentIndex() == till.page_indices["checkout"])
@@ -434,18 +441,20 @@ def _():
     boss.show(); app.processEvents()
     keys = [key for key, _, _ in boss.home_tiles()]
     check("one menu: no left sidebar, the top bar has Home", not hasattr(boss, "sidebar") and boss.top_bar.isVisible())
-    check("supervisor's other pages are listed under the tiles", set(boss.nav_buttons) == {"dashboard", "reports", "settings"},
-          ", ".join(boss.nav_buttons))
-    boss.nav_buttons["reports"].click(); app.processEvents()
-    check("a link opens its page and the Home button appears",
+    check("supervisor's More page: Dashboard, Sales Reports, Settings", list(boss.more_buttons) == ["dashboard", "reports", "settings"],
+          ", ".join(boss.more_buttons))
+    boss.show_page("more"); QTest.keyClick(boss.page_map["more"], Qt.Key_2); app.processEvents()
+    check("a More tile opens its page (key 2 = Sales Reports) and the Home button appears",
           boss.pages.currentIndex() == boss.page_indices["reports"] and boss.home_button.isVisible())
     boss.home_button.click(); app.processEvents()
     check("Home button goes back to the tiles", boss.pages.currentIndex() == boss.page_indices["home"] and not boss.home_button.isVisible())
     boss.show_page("checkout"); boss.raise_(); boss.activateWindow(); QTest.qWaitForWindowActive(boss, 2000)
     boss.scan_input.setFocus(); QTest.keyClick(boss.scan_input, Qt.Key_F10); app.processEvents()
     check("F10 goes home from the register", boss.pages.currentIndex() == boss.page_indices["home"])
-    check("supervisor sees all nine tiles",
-          keys == ["checkout", "price_check", "returns", "receipt_lookup", "delivery", "cash", "open_drawer", "lock", "logout"], ", ".join(keys))
+    check("supervisor sees all ten tiles, More before Log out",
+          keys == ["checkout", "price_check", "returns", "receipt_lookup", "delivery", "cash", "open_drawer", "lock", "more", "logout"], ", ".join(keys))
+    boss.show_page("home"); QTest.keyClick(boss.page_map["home"], Qt.Key_0); app.processEvents()
+    check("key 0 is the 10th tile (Log out)", not boss.isVisible())
     boss.close()
 
 
@@ -512,7 +521,7 @@ def _():
 def _():
     till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
     till.show(); QTest.qWait(1200)
-    check("a cashier cannot open Delivery notes", "delivery" not in till.page_map and "delivery" not in till.nav_buttons)
+    check("a cashier cannot open Delivery notes", "delivery" not in till.page_map and "delivery" not in till.more_buttons)
     till.close()
     boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
     boss.show(); QTest.qWait(1500)
