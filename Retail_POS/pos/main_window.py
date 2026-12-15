@@ -227,6 +227,10 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
         if payment_method:
             self.payment_combo.setCurrentIndex(self.payment_combo.findData(payment_method))
         self.payment_combo.blockSignals(False)
+        for (label, value) in [("payment_cash", "Cash"), ("card", "Card"), ("other", "Other")]:
+            self.method_buttons[value].setText(self.t(label))
+        self.sync_method_buttons()
+        self.update_ticket_side()
         self.cash_received_label.setText(self.t("cash_received"))
         self.complete_button.setText(f"{self.t('complete_sale')}  (F12)")
         self.customer_label.setText(self.t("customer"))

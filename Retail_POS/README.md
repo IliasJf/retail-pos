@@ -157,8 +157,8 @@ Selling prices include tax. Give each product a **Tax rate (TVA %)** in the prod
 | F6 | Price check: price, TVA, stock and offers, without adding to the ticket |
 | Delete | Remove the selected line |
 | F8 / F9 | Hold / resume a sale |
-| F12 | Complete the sale |
-| Esc | Clear the scan box |
+| F12 | Pay: opens the payment step; F12 again (or Enter in cash received) completes the sale |
+| Esc | Clear the scan box; in the payment step, back to the ticket |
 | F10 | Back to the home screen |
 | Ctrl+L | Lock the till |
 
@@ -194,6 +194,10 @@ For supervisors and administrators, when goods arrive from the depot or a suppli
 Stock and batches go up as for a purchase, and the note is listed under **Delivery notes received**. The same note number from the same supplier cannot be received twice. Suppliers are added by an administrator in **Suppliers**; supervisors only see their names.
 
 ![Delivery note](../docs/screenshots/delivery-note.png)
+
+### Paying
+
+While you scan, the side of the register shows only the amount due, the number of lines and **Pay (F12)**. Pressing Pay opens the payment step: **Cash / Card / Other** buttons, customer and loyalty points, coupon, quick-cash amounts, cash received and change. **F12** or **Enter** in the cash box completes the sale; **Esc** goes back to the ticket, and scanning another item does too. **F4** opens payment with the exact amount. Price overrides are requested from the button above the ticket.
 
 ### When a product can't be sold
 

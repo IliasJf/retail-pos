@@ -185,9 +185,21 @@ def _():
     quick = [window.quick_cash_row.itemAt(i).widget().text() for i in range(window.quick_cash_row.count())]
     check("quick cash buttons built from settings", quick == ["Exact (F4)", "20.00 DH", "50.00 DH", "100.00 DH", "200.00 DH"], str(quick))
     before = len(db.list_sales())
+    window.back_to_ticket(); app.processEvents()
+    check("while scanning, only the total and Pay show on the side",
+          window.pay_button.isVisible() and not window.complete_button.isVisible() and not window.coupon_input.isVisible()
+          and window.ticket_total_label.text() == window.total_label.text(), window.ticket_total_label.text())
+    press(window.scan_input, Qt.Key_F12)
+    check("F12 opens the payment step (no sale yet)", window.payment_mode() and window.complete_button.isVisible()
+          and len(db.list_sales()) == before)
+    press(window.scan_input, Qt.Key_Escape)
+    check("Esc goes back to the ticket", not window.payment_mode() and window.pay_button.isVisible())
+    press(window.scan_input, Qt.Key_F4)
+    check("F4 opens payment with the exact cash", window.payment_mode() and abs(window.cash_received.value() - 38.50) < 0.001)
     press(window.scan_input, Qt.Key_F12)
     sales = db.list_sales()
-    check("F12 completes the sale", len(sales) == before + 1, f"{before} -> {len(sales)}")
+    check("F12 in the payment step completes the sale", len(sales) == before + 1, f"{before} -> {len(sales)}")
+    check("after the sale the till is back on the ticket", not window.payment_mode())
     sale, items = db.sale_detail(sales[0]["id"])
     check("sale stored with tax and currency", sale["total"] == 38.50 and sale["tax_total"] == 6.42 and sale["currency"] == "MAD",
           f"total {sale['total']} tax {sale['tax_total']} {sale['currency']}")
@@ -216,13 +228,16 @@ def _():
         conn.execute("UPDATE customers SET points=100 WHERE id=?", (customer,))
     window.refresh_customer_selector(); window.clear_checkout(); window.refresh_cart()
     window.scan_input.setText("2*6111000000001"); window.scan_barcode()
+    window.start_payment()  # customer and points are chosen in the payment step
     window.customer_combo.setCurrentIndex(window.customer_combo.findData(customer)); app.processEvents()
     check("Pay with points appears for a registered customer", window.points_button.isVisible())
     window.use_points(); app.processEvents()  # the dialog is accepted with the suggested maximum (100 points)
     check("points reduce the amount due", window.amount_due() == 2.0 and "10.00 DH" in window.points_status.text(),
           f"{window.amount_due()} / {window.points_status.text()}")
     check("big amount-due figure shows what is left after points", window.total_label.text() == "2.00 DH", window.total_label.text())
-    window.payment_combo.setCurrentIndex(window.payment_combo.findData("Card"))
+    window.start_payment(); app.processEvents()
+    window.method_buttons["Card"].click(); app.processEvents()
+    check("Card button selects card payment", window.payment_combo.currentData() == "Card" and not window.cash_received.isEnabled())
     before = len(db.list_sales())
     press(window.scan_input, Qt.Key_F12)
     sale = db.sale_detail(db.list_sales(1)[0]["id"])[0]
@@ -527,6 +542,21 @@ def _():
           any("already received" in d for d in dialogs_seen[-2:]) and len(boss.delivery_lines) == 1, str(dialogs_seen[-2:]))
     boss.delivery_lines.clear(); boss.refresh_delivery_lines()
     boss.close()
+
+
+@step("payment step")
+def _():
+    window.clear_checkout(); window.show_page("checkout"); app.processEvents()
+    window.scan_input.setText("6111000000001"); window.scan_barcode()
+    window.start_payment(); app.processEvents()
+    window.scan_input.setText("6111000000001"); window.scan_barcode(); app.processEvents()
+    check("scanning during payment goes back to the ticket", not window.payment_mode() and window.cart[0]["qty"] == 2)
+    window.start_payment(); window.cash_received.setValue(20); app.processEvents()
+    before = len(db.list_sales())
+    edit = window.cash_received.findChild(QLineEdit)
+    QTest.keyClick(edit, Qt.Key_Return); app.processEvents()
+    check("Enter in cash received completes the sale", len(db.list_sales()) == before + 1 and not window.cart)
+    check("price override button is above the ticket", window.override_button.parent() is window.tools_bar)
 
 
 @step("small screen (1366x768)")

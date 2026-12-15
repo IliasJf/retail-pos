@@ -107,6 +107,12 @@ EN = {
     "Enter why the drawer is opened.": "Enter why the drawer is opened.",
     "delivery": "Delivery Notes",
     "Press a tile's number, or Enter to sell. F10 comes back here from any page.": "Press a tile's number, or Enter to sell. F10 comes back here from any page.",
+    "Pay  (F12)": "Pay  (F12)",
+    "Back to ticket  (Esc)": "Back to ticket  (Esc)",
+    "Scan a product first.": "Scan a product first.",
+    "{n} lines on the ticket": "{n} lines on the ticket",
+    "The ticket is empty.": "The ticket is empty.",
+    "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12": "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12",
 }
 
 FR = {
@@ -512,6 +518,12 @@ FR = {
     "Enter why the drawer is opened.": "Indiquez pourquoi le tiroir est ouvert.",
     "delivery": "Bons de livraison",
     "Press a tile's number, or Enter to sell. F10 comes back here from any page.": "Appuyez sur le numéro d'une tuile, ou sur Entrée pour vendre. F10 revient ici depuis n'importe quelle page.",
+    "Pay  (F12)": "Payer  (F12)",
+    "Back to ticket  (Esc)": "Retour au ticket  (Échap)",
+    "Scan a product first.": "Scannez d'abord un produit.",
+    "{n} lines on the ticket": "{n} lignes sur le ticket",
+    "The ticket is empty.": "Le ticket est vide.",
+    "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12": "F1 scanner · F2 quantité · F3 rechercher · F4 montant exact · F6 info prix · Suppr retirer · F8 mettre en attente · F9 reprendre · F12 payer, F12 encore pour terminer · Échap retour · 12*code ajoute 12",
 }
 
 AR = {
@@ -916,4 +928,10 @@ AR = {
     "Enter why the drawer is opened.": "اذكر سبب فتح الدرج.",
     "delivery": "سندات التسليم",
     "Press a tile's number, or Enter to sell. F10 comes back here from any page.": "اضغط رقم الخانة، أو Enter للبيع. يعيدك F10 إلى هنا من أي صفحة.",
+    "Pay  (F12)": "الدفع  (F12)",
+    "Back to ticket  (Esc)": "العودة إلى التذكرة  (Esc)",
+    "Scan a product first.": "امسح منتجاً أولاً.",
+    "{n} lines on the ticket": "{n} أسطر في التذكرة",
+    "The ticket is empty.": "التذكرة فارغة.",
+    "F1 scan · F2 quantity · F3 find · F4 exact cash · F6 price check · Del remove line · F8 hold · F9 resume · F12 pay, F12 again to finish · Esc back · 12*barcode adds 12": "F1 مسح · F2 الكمية · F3 بحث · F4 المبلغ بالضبط · F6 التحقق من السعر · Del حذف السطر · F8 تعليق · F9 استئناف · F12 دفع، F12 مرة أخرى للإنهاء · Esc رجوع · 12*باركود يضيف 12",
 }

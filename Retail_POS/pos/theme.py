@@ -55,6 +55,8 @@ QWidget#lockOverlay { background:rgba(16, 42, 30, 0.95); }
 QFrame#lockCard { background:#ffffff; border-radius:14px; }
 QLabel#lockTitle { font-size:22px; font-weight:700; color:#193c2c; }
 QLabel#lockError { color:#a33d36; font-weight:600; }
+QPushButton#methodButton { background:#ffffff; border:1px solid #d3dfd7; border-radius:8px; font-size:15px; font-weight:600; color:#193c2c; }
+QPushButton#methodButton:checked { background:#1c6847; border-color:#1c6847; color:#ffffff; }
 QLabel#tillStatus { color:#4d6656; font-size:12px; }
 QWidget[touch="true"] QPushButton { min-height:40px; font-size:14px; padding:4px 8px; }
 QFrame#touchPanel QPushButton { padding:2px 4px; font-size:13px; }
