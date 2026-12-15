@@ -36,6 +36,7 @@ class DeliveryNoteTests(unittest.TestCase):
         note = db.list_delivery_notes()[0]
         self.assertEqual((note["delivery_note"], note["supplier_name"], note["line_count"]), ("BL-0042", "Depot", 1))
 
+    @unittest.skipUnless(hasattr(__import__("time"), "tzset"), "changing the time zone in a test needs time.tzset (not on Windows)")
     def test_received_time_is_local(self):
         import time
         old = os.environ.get("TZ")
