@@ -16,7 +16,7 @@ Ilias works at a BIM store and wants Retail POS to follow the practical workflow
 
 ## Anti-goals
 - Copying BIM's layout, colours, names or logo.
-- Losing the sidebar or any existing page: the home screen is an extra entry point; the sidebar stays.
+- Losing any existing page. (Update 11:36: Ilias asked for one menu, so the sidebar was removed; every page stays reachable from the home screen, and a top bar with Home (F10) is on every page.)
 - Slowing a cashier down: after login a cashier with an open shift can go straight to Sell with Enter.
 
 ## Approaches considered

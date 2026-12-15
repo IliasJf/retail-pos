@@ -2,6 +2,13 @@
 
 ## Delivered modules
 
+### Till workflow: home screen, lock, drawer, delivery notes (3.6.0, December 2026)
+- One menu: the till opens on a home screen with nine numbered tiles (Sell, Price check, Refund, Receipt lookup, Delivery notes, Cash management, Open drawer, Lock, Log out), filtered by role. Keys 1–9 and Enter. The left-hand menu is gone; other pages are listed under the tiles, and every page has a top bar with Home (F10).
+- Lock the till (Ctrl+L): the same cashier or a supervisor unlocks; the ticket is kept; attempts count toward the sign-in lockout; logged. In central-server mode unlocking checks the password without signing anyone in (`POST /auth/check`, `/till/lock`, `/till/unlock`).
+- Open the drawer with no sale: reason required, supervisor approval for cashiers, recorded before the printer is asked, counted per shift and on the Z report (`POST /drawer/open`).
+- Delivery notes for supervisors and administrators: supplier, note number, scan with `24*code`, adjust quantity and cost, confirm. Duplicate notes from the same supplier are refused (`GET/POST /delivery-notes`, `GET /delivery-notes/suppliers`).
+- 123 automated tests, 99 Qt screen checks and the 10-step self-test pass.
+
 ### Clearer register for cashiers (3.5.0, December 2026)
 - When a scanned product can't be sold, the register now says why: switched off for sale, no stock (or not enough), or everything in stock past its expiry date. A supervisor or administrator can switch it on or correct the stock from the banner at the till; a cashier gets a different supervisor's approval. Fixes are logged and stock corrections recorded as adjustments. Works on a single computer and through the central server (`GET /products/sale-status`, `POST /products/{id}/sale-fix`).
 - Price check (F6): price, TVA, stock, expired stock, offers and whether the product can be sold, without touching the ticket.

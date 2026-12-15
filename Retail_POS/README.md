@@ -67,11 +67,14 @@ Every account has one of three roles. Create accounts as an administrator in **U
 |---|:---:|:---:|:---:|
 | Sell at the Cash Register, hold and resume sales, print receipts | ✓ | ✓ | ✓ |
 | Open and close their own cash shift, cash in / cash out | ✓ | ✓ | ✓ |
+| Open the drawer with no sale | asks for approval | ✓ | ✓ |
+| Lock the till (Ctrl+L) and unlock it | own till | any till | any till |
 | Look up receipts and print duplicates | own sales | all sales | all sales |
 | Change a price at the register | asks for approval | ✓ | ✓ |
 | Refund a sale | asks for approval, own receipts | ✓ | ✓ |
 | Approve a cashier's price change or refund (on the cashier's register) | | ✓ | ✓ |
 | Returns & Refunds page, Sales Reports, CSV export | | ✓ | ✓ |
+| Receive delivery notes (bon de livraison) | | ✓ | ✓ |
 | End-of-day Z report and closing the business day | | ✓ | ✓ |
 | Close another cashier's shift (central mode) | | ✓ | ✓ |
 | Dashboard | own sales today | store sales today | full dashboard with profit, stock value, expiry |
@@ -88,7 +91,7 @@ Rules that apply to everyone:
 - A supervisor's own price change shows as *Supervisor price override* on the receipt; an administrator's as *Admin price override*.
 - In multi-computer mode the server enforces the same rules, so a register cannot be modified to bypass them.
 
-| Cashier register (only Dashboard, Cash Register, Cash Management, Settings) | Supervisor (adds Returns & Refunds and Sales Reports) |
+| Cashier register (only Dashboard, Cash Register, Cash Management, Settings) | Supervisor (adds Returns & Refunds, Delivery notes and Sales Reports) |
 |---|---|
 | ![Cashier register](../docs/screenshots/cashier-checkout.png) | ![Supervisor reports](../docs/screenshots/supervisor-reports.png) |
 
@@ -156,8 +159,41 @@ Selling prices include tax. Give each product a **Tax rate (TVA %)** in the prod
 | F8 / F9 | Hold / resume a sale |
 | F12 | Complete the sale |
 | Esc | Clear the scan box |
+| F10 | Back to the home screen |
+| Ctrl+L | Lock the till |
 
 Type `12*` before a barcode to add 12 at once. Quick cash buttons (Settings → Quick cash buttons, for example `20,50,100,200`) fill in the cash received. Unknown barcodes and stock problems appear under the scan box with a beep instead of a pop-up, so the next scan is never blocked.
+
+### Home screen
+
+After sign-in the till opens on the home screen: one menu for everything, with no separate left-hand menu.
+
+- Nine numbered tiles for the jobs at the till: **Sell**, **Price check**, **Refund**, **Receipt lookup**, **Delivery notes**, **Cash management**, **Open drawer**, **Lock** and **Log out**. A cashier does not see Refund or Delivery notes.
+- Press a tile's number (1–9) or tap it. **Enter** goes straight to Sell.
+- The other pages your role may open (Dashboard, Sales Reports, Settings and, for an administrator, Products, Stock, Customers, Suppliers, Users…) are listed under the tiles, grouped by Store, Stock, Business and System.
+- Every page has a top bar with **Home (F10)**, the page name, who is signed in and **Log out**.
+
+![Home screen](../docs/screenshots/home.png)
+
+### Lock the till
+
+**Ctrl+L** or the **Lock** tile covers the screen while you step away; nothing behind it can be clicked or typed into, and the ticket in progress is kept. The cashier who locked it unlocks with their password, or a supervisor or administrator types their own name and password. Wrong passwords count toward the normal sign-in lockout. Locking and unlocking (and who unlocked) are written to the activity log.
+
+### Open the drawer with no sale
+
+**Open drawer** (home tile, or **Open drawer (no sale)** in Cash management) asks why. A supervisor or administrator opens it straight away; a cashier needs a different supervisor or administrator to approve. Each opening is recorded before the printer is asked to open the drawer, so it is logged even if the printer is off. The count shows in the cashier's shift and on the Z report.
+
+### Delivery notes (bon de livraison)
+
+For supervisors and administrators, when goods arrive from the depot or a supplier:
+
+1. Choose the supplier and type the delivery note number.
+2. Scan each product (type `24*code` for 24 at once; scanning the same product again adds to its line).
+3. Check the quantities and unit costs (the cost starts at the product's current cost), then **Confirm delivery**.
+
+Stock and batches go up as for a purchase, and the note is listed under **Delivery notes received**. The same note number from the same supplier cannot be received twice. Suppliers are added by an administrator in **Suppliers**; supervisors only see their names.
+
+![Delivery note](../docs/screenshots/delivery-note.png)
 
 ### When a product can't be sold
 
