@@ -282,7 +282,7 @@ def _():
           pages == {"home", "dashboard", "checkout", "cash", "returns", "reports", "delivery", "settings"},
           ", ".join(sorted(pages)))
     check("supervisor changes prices directly", "Override selected price" in [b.text() for b in supervisor.findChildren(QPushButton)])
-    check("supervisor role shown in the sidebar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
+    check("supervisor role shown in the top bar", "Supervisor" in supervisor.user_label.text(), supervisor.user_label.text())
     supervisor.open_z_report()
     supervisor.refresh_reports(); supervisor.refresh_returns()
     check("supervisor sees every cashier's sales in Reports", supervisor.report_table.rowCount() >= 1, str(supervisor.report_table.rowCount()))
@@ -418,6 +418,17 @@ def _():
     boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
     boss.show(); app.processEvents()
     keys = [key for key, _, _ in boss.home_tiles()]
+    check("one menu: no left sidebar, the top bar has Home", not hasattr(boss, "sidebar") and boss.top_bar.isVisible())
+    check("supervisor's other pages are listed under the tiles", set(boss.nav_buttons) == {"dashboard", "reports", "settings"},
+          ", ".join(boss.nav_buttons))
+    boss.nav_buttons["reports"].click(); app.processEvents()
+    check("a link opens its page and the Home button appears",
+          boss.pages.currentIndex() == boss.page_indices["reports"] and boss.home_button.isVisible())
+    boss.home_button.click(); app.processEvents()
+    check("Home button goes back to the tiles", boss.pages.currentIndex() == boss.page_indices["home"] and not boss.home_button.isVisible())
+    boss.show_page("checkout"); boss.raise_(); boss.activateWindow(); QTest.qWaitForWindowActive(boss, 2000)
+    boss.scan_input.setFocus(); QTest.keyClick(boss.scan_input, Qt.Key_F10); app.processEvents()
+    check("F10 goes home from the register", boss.pages.currentIndex() == boss.page_indices["home"])
     check("supervisor sees all nine tiles",
           keys == ["checkout", "price_check", "returns", "receipt_lookup", "delivery", "cash", "open_drawer", "lock", "logout"], ", ".join(keys))
     boss.close()

@@ -4,7 +4,7 @@ Large numbered tiles for the everyday jobs, filtered by role. Keys 1-9 open a ti
 The sidebar stays available for everything else.
 """
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 
 class HomePage(QWidget):
@@ -93,11 +93,38 @@ class HomeScreen:
             grid.addWidget(button, index // 3, index % 3)
             self.home_buttons.append(button)
         layout.addLayout(grid)
-        hint = self._tt(QLabel(), "Press a tile's number, or Enter to sell.")
+        hint = self._tt(QLabel(), "Press a tile's number, or Enter to sell. F10 comes back here from any page.")
         hint.setObjectName("muted")
         layout.addWidget(hint)
+        layout.addSpacing(6)
+        self._make_home_links(layout)
         layout.addStretch(1)
         self.page_map["home"] = page
+
+    def _make_home_links(self, layout):
+        """The other pages this role may open, one row per group (replaces the old left-hand menu)."""
+        tile_keys = {key for key, _, _, _ in self.HOME_TILES} | {"home"}
+        for group_key, keys in self.nav_sections:
+            keys = [key for key in keys if key not in tile_keys]
+            if not keys:
+                continue
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            heading = QLabel()
+            heading.setObjectName("homeGroup")
+            heading.setFixedWidth(150)
+            row.addWidget(heading)
+            for key in keys:
+                button = QPushButton()
+                button.setObjectName("homeLink")
+                button.setCheckable(True)
+                button.setFocusPolicy(Qt.NoFocus)
+                button.clicked.connect(lambda checked=False, k=key: self.show_page(k))
+                row.addWidget(button)
+                self.nav_buttons[key] = button
+            row.addStretch(1)
+            layout.addLayout(row)
+            self.nav_groups[group_key] = (heading, None, keys)
 
     def _home_key(self, key):
         if key in (Qt.Key_Return, Qt.Key_Enter):

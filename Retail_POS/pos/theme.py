@@ -5,10 +5,15 @@ QMainWindow, QDialog, QWidget {
     background:#f4f7f6; color:#243b32; font-family:"Segoe UI"; font-size:14px;
 }
 QLabel { background:transparent; }
-QFrame#sidebar { background:#ffffff; border-right:1px solid #e0e8e3; }
+QFrame#topBar { background:#ffffff; border-bottom:1px solid #e0e8e3; }
+QPushButton#homeButton { background:#e6f1ea; color:#174b34; border:1px solid #cfe3d6; border-radius:8px; padding:8px 14px; font-weight:600; }
+QPushButton#homeButton:hover { background:#d8ebdf; }
+QLabel#homeGroup { color:#5b7064; font-size:12px; font-weight:700; letter-spacing:1px; }
+QPushButton#homeLink { background:#ffffff; border:1px solid #d3dfd7; border-radius:8px; padding:8px 14px; color:#193c2c; }
+QPushButton#homeLink:hover { border-color:#1c6847; background:#f6fbf8; }
 #navigation, #navigation QWidget { background:#ffffff; }
 #brand { color:#174b36; font-size:20px; font-weight:700; padding:2px 8px; }
-#userLabel { color:#52665b; font-size:12px; padding:12px 8px 2px; }
+#userLabel { color:#52665b; font-size:13px; padding:0 4px; }
 #sidebarDivider { background:#e0e8e3; }
 QToolButton#navHeading, QPushButton#navHeading {
     color:#65756b; background:transparent; border:0; padding:4px 8px;
@@ -22,9 +27,9 @@ QPushButton#nav:hover { background:#f0f5f1; color:#173c2d; }
 QPushButton#nav:checked { background:#e4f2e8; color:#174b34; font-weight:600; border-color:#d5e8da; }
 QPushButton#navHeading:hover { background:transparent; color:#173c2d; }
 QPushButton#nav:focus, QToolButton#navHeading:focus, QPushButton#navHeading:focus { border:1px solid #679479; }
-QPushButton#logout { background:transparent; border:0; text-align:left; color:#52665b; padding:10px 8px; }
+QPushButton#logout { background:transparent; border:1px solid #d3dfd7; border-radius:8px; color:#52665b; padding:8px 12px; }
 QPushButton#logout:hover { background:#f0f5f1; }
-#pageTitle { font-size:27px; font-weight:700; color:#193c2c; }
+#pageTitle { font-size:22px; font-weight:700; color:#193c2c; }
 QFrame#statCard { background:#ffffff; border:1px solid #e0e8e3; border-radius:10px; }
 QLabel#cardTitle { color:#5b7164; font-size:12px; }
 QLabel#cardValue { color:#1d4631; font-size:28px; font-weight:700; }

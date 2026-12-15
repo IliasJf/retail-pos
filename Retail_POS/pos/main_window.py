@@ -4,7 +4,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import Qt, QDate, QTimer, QUrl
-from PySide6.QtGui import QPixmap, QIcon, QTextDocument
+from PySide6.QtGui import QPixmap, QIcon, QTextDocument, QKeySequence, QShortcut
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 from PySide6.QtWidgets import (QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton,
     QFrame, QComboBox, QStackedWidget, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView,
@@ -114,77 +114,34 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
     def _build_ui(self):
         root = QWidget(); self.setCentralWidget(root)
         outer = QHBoxLayout(root); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
-        self.sidebar = QFrame(); self.sidebar.setObjectName("sidebar"); self.sidebar.setFixedWidth(265)
-        side = QVBoxLayout(self.sidebar); side.setContentsMargins(16, 22, 16, 18)
-        self.brand = self._tt(QLabel(), "RETAIL POS"); self.brand.setObjectName("brand"); side.addWidget(self.brand)
-        self.user_label = QLabel(); self.user_label.setObjectName("userLabel"); self.user_label.setWordWrap(True); side.addSpacing(16)
-        self.nav_buttons = {}
-        self.nav_groups = {}
-        navigation = QWidget()
-        navigation.setObjectName("navigation")
-        navigation_layout = QVBoxLayout(navigation)
-        navigation_layout.setContentsMargins(0, 0, 0, 0)
-        navigation_layout.setSpacing(18)
-        self.navigation_scroll = QScrollArea()
-        self.navigation_scroll.setWidgetResizable(True)
-        self.navigation_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.navigation_scroll.setFrameShape(QFrame.NoFrame)
-        self.navigation_scroll.setWidget(navigation)
-        side.addWidget(self.navigation_scroll, 1)
+        # One menu: the home screen. Pages that are not tiles are listed under the tiles, grouped like this.
         groups = [
-            ("nav_store", ["home", "dashboard", "checkout", "cash", "returns", "delivery"]),
+            ("nav_store", ["dashboard", "checkout", "cash", "returns", "delivery"]),
             ("nav_stock", ["products", "inventory", "stocktake", "expiry", "labels"]),
             ("nav_business", ["customers", "suppliers", "purchases", "reports", "finance"]),
             ("nav_system", ["activity", "users", "settings"]),
         ]
         allowed = self.allowed_pages()
-        for group_key, keys in groups:
-            keys = [key for key in keys if allowed is None or key in allowed]
-            if not keys:
-                continue
-            section = QWidget()
-            section_layout = QVBoxLayout(section)
-            section_layout.setContentsMargins(0, 0, 0, 0)
-            section_layout.setSpacing(6)
-            # The arrow is part of the text (not a Qt arrow icon), so it never overlaps the label in Arabic.
-            heading = QPushButton()
-            heading.setObjectName("navHeading")
-            heading.setCheckable(True)
-            heading.setChecked(True)
-            heading.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-            section_layout.addWidget(heading)
-            items = QWidget()
-            items_layout = QVBoxLayout(items)
-            items_layout.setContentsMargins(0, 0, 0, 0)
-            items_layout.setSpacing(3)
-            section_layout.addWidget(items)
-            heading.toggled.connect(items.setVisible)
-            heading.toggled.connect(lambda expanded, k=group_key: self._set_heading_text(k))
-            self.nav_groups[group_key] = (heading, items, keys)
-            for key in keys:
-                button = QPushButton()
-                button.setObjectName("nav")
-                button.setCheckable(True)
-                button.clicked.connect(lambda checked=False, k=key: self.show_page(k))
-                button.setMinimumHeight(42)
-                button.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-                items_layout.addWidget(button)
-                self.nav_buttons[key] = button
-            navigation_layout.addWidget(section)
-        navigation_layout.addStretch()
-        side.addSpacing(12)
-        separator = QFrame()
-        separator.setObjectName("sidebarDivider")
-        separator.setFixedHeight(1)
-        side.addWidget(separator)
-        side.addWidget(self.user_label)
-        self.logout_button = QPushButton()
-        self.logout_button.setObjectName("logout")
+        self.nav_sections = [(group_key, [key for key in keys if allowed is None or key in allowed]) for group_key, keys in groups]
+        self.nav_buttons = {}
+        self.nav_groups = {}
+        self.top_bar = QFrame(); self.top_bar.setObjectName("topBar")
+        bar = QHBoxLayout(self.top_bar); bar.setContentsMargins(20, 10, 20, 10); bar.setSpacing(14)
+        self.home_button = QPushButton(); self.home_button.setObjectName("homeButton")
+        self.home_button.clicked.connect(lambda: self.show_page("home"))
+        self.home_shortcut = QShortcut(QKeySequence("F10"), self)
+        self.home_shortcut.activated.connect(lambda: self.show_page("home"))
+        self.brand = self._tt(QLabel(), "RETAIL POS"); self.brand.setObjectName("brand")
+        self.page_title = QLabel(); self.page_title.setObjectName("pageTitle")
+        self.user_label = QLabel(); self.user_label.setObjectName("userLabel")
+        self.logout_button = QPushButton(); self.logout_button.setObjectName("logout")
         self.logout_button.clicked.connect(self.logout)
-        side.addWidget(self.logout_button)
+        for widget in (self.home_button, self.brand, self.page_title):
+            bar.addWidget(widget)
+        bar.addStretch(1)
+        bar.addWidget(self.user_label); bar.addWidget(self.logout_button)
 
-        content = QVBoxLayout(); content.setContentsMargins(28, 24, 28, 24); content.setSpacing(16)
-        self.page_title = QLabel(); self.page_title.setObjectName("pageTitle"); content.addWidget(self.page_title)
+        content = QVBoxLayout(); content.setContentsMargins(28, 18, 28, 20); content.setSpacing(14)
         self.pages = QStackedWidget(); content.addWidget(self.pages, 1)
         self.page_map = {}
         self._make_dashboard(); self._make_checkout(); self._make_cash(); self._make_home()
@@ -200,14 +157,13 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
                 self.page_indices[key] = self.pages.count()
                 self.pages.addWidget(self.page_map[key])
         wrapper = QWidget(); wrapper.setLayout(content)
-        outer.addWidget(self.sidebar); outer.addWidget(wrapper, 1)
+        column = QVBoxLayout(); column.setContentsMargins(0, 0, 0, 0); column.setSpacing(0)
+        column.addWidget(self.top_bar); column.addWidget(wrapper, 1)
+        outer.addLayout(column, 1)
         self.setStyleSheet(STYLESHEET)
 
     def _set_heading_text(self, group_key):
-        heading = self.nav_groups[group_key][0]
-        collapsed_arrow = "◂" if self.language == "ar" else "▸"
-        heading.setText(f"{'▾' if heading.isChecked() else collapsed_arrow}  {self.t(group_key).upper()}")
-        heading.setStyleSheet("text-align:right;" if self.language == "ar" else "text-align:left;")
+        self.nav_groups[group_key][0].setText(self.t(group_key).upper())
 
     def _tt(self, widget, english, setter="setText"):
         """Set a translated text on a page widget and remember it so a language switch updates it.
@@ -253,11 +209,7 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
             self._set_heading_text(group_key)
         for key, button in self.nav_buttons.items():
             button.setText(self.t(key).replace("&", "&&"))
-            button.setStyleSheet("text-align:right;" if self.language == "ar" else "")
-            button.ensurePolished()
-        label_width = max(button.fontMetrics().horizontalAdvance(button.text())
-                          for button in self.nav_buttons.values())
-        self.sidebar.setFixedWidth(max(265, label_width + 26 + 32 + 14))
+        self.home_button.setText("⌂  " + self.t("home") + "  (F10)")
         self.logout_button.setText(self.t("logout"))
         self.welcome.setText(self.t("welcome")); self.overview.setText(self.t("overview"))
         default_card_keys = ["today_sales", "transactions", "product_count", "low_stock"]
@@ -366,11 +318,7 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
         self.pages.setCurrentIndex(index); self.page_title.setText(self.t(key))
         for nav_key, button in self.nav_buttons.items():
             button.setChecked(nav_key == key)
-        for heading, _, keys in self.nav_groups.values():
-            if key in keys:
-                heading.setChecked(True)
-                break
-        self.navigation_scroll.ensureWidgetVisible(self.nav_buttons[key])
+        self.home_button.setVisible(key != "home")
         if key == "home":
             self.refresh_home()
         if key == "checkout":

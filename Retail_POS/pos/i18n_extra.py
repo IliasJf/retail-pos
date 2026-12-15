@@ -106,6 +106,7 @@ EN = {
     "Why is the drawer opened?": "Why is the drawer opened?",
     "Enter why the drawer is opened.": "Enter why the drawer is opened.",
     "delivery": "Delivery Notes",
+    "Press a tile's number, or Enter to sell. F10 comes back here from any page.": "Press a tile's number, or Enter to sell. F10 comes back here from any page.",
 }
 
 FR = {
@@ -510,6 +511,7 @@ FR = {
     "Why is the drawer opened?": "Pourquoi ouvrir le tiroir ?",
     "Enter why the drawer is opened.": "Indiquez pourquoi le tiroir est ouvert.",
     "delivery": "Bons de livraison",
+    "Press a tile's number, or Enter to sell. F10 comes back here from any page.": "Appuyez sur le numéro d'une tuile, ou sur Entrée pour vendre. F10 revient ici depuis n'importe quelle page.",
 }
 
 AR = {
@@ -913,4 +915,5 @@ AR = {
     "Why is the drawer opened?": "لماذا يُفتح الدرج؟",
     "Enter why the drawer is opened.": "اذكر سبب فتح الدرج.",
     "delivery": "سندات التسليم",
+    "Press a tile's number, or Enter to sell. F10 comes back here from any page.": "اضغط رقم الخانة، أو Enter للبيع. يعيدك F10 إلى هنا من أي صفحة.",
 }
