@@ -421,6 +421,42 @@ def _():
     boss.close()
 
 
+@step("lock the till")
+def _():
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1500)  # let the start-of-shift prompts finish first
+    till.raise_(); till.activateWindow(); QTest.qWaitForWindowActive(till, 2000)
+    till.show_page("checkout"); app.processEvents()
+    till.scan_input.setText("6111000000001"); till.scan_barcode(); app.processEvents()
+    till.scan_input.setFocus(); app.processEvents()
+    QTest.keyClick(till.scan_input, Qt.Key_L, Qt.ControlModifier); app.processEvents()
+    check("Ctrl+L locks the till", till.is_locked() and till.lock_overlay.isVisible())
+    check("the screen behind is disabled while locked", not till.centralWidget().isEnabled())
+    check("lock is in the activity log", db.activity_log(1)[0]["action"] == "TILL_LOCK")
+    seen = len(dialogs_seen)
+    QTest.keyClick(till.lock_overlay.password, Qt.Key_F6); QTest.keyClick(till.scan_input, Qt.Key_F6)
+    app.processEvents(); QTest.qWait(400)
+    opened = [d for d in dialogs_seen[seen:] if "Price check" in d]
+    check("shortcuts do nothing while locked (F6 opened no price check)", not opened, str(opened))
+    till.lock_overlay.password.setText("wrong"); till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("wrong password: says so and stays locked", till.is_locked() and "Wrong password." in till.lock_overlay.error.text(),
+          till.lock_overlay.error.text())
+    till.lock_overlay.username.setText("cashier1"); till.lock_overlay.password.setText("password123")
+    till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("another cashier cannot unlock", till.is_locked() and "Only cashier7" in till.lock_overlay.error.text(), till.lock_overlay.error.text())
+    db.reset_login_failures()
+    till.lock_overlay.username.setText("super1"); till.lock_overlay.password.setText("password123")
+    QTest.keyClick(till.lock_overlay.password, Qt.Key_Return); app.processEvents()
+    check("a supervisor unlocks it (Enter in the password box)", not till.is_locked() and till.centralWidget().isEnabled())
+    check("the ticket in progress is still there", any(item["name"] == "Sidi Ali 1.5L" for item in till.cart), str([i["name"] for i in till.cart]))
+    entry = db.activity_log(1)[0]
+    check("unlock is logged with who unlocked", (entry["action"], entry["details"]) == ("TILL_UNLOCK", "by super1"), str(dict(entry)))
+    till.lock_till(); till.lock_overlay.password.setText("password123"); till.lock_overlay.unlock_button.click(); app.processEvents()
+    check("the cashier unlocks with their own password; the user box was reset to them",
+          not till.is_locked() and till.lock_overlay.username.text() == "cashier7")
+    till.clear_checkout(); till.close()
+
+
 @step("small screen (1366x768)")
 def _():
     # Many shop PCs have 1366x768 screens. After a loyalty payment the payment fields get taller;

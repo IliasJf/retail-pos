@@ -46,6 +46,10 @@ QPushButton#homeTilePrimary { background:#1c6847; border:1px solid #1c6847; bord
 QPushButton#homeTilePrimary:hover { background:#17573b; }
 QPushButton#homeTilePrimary QLabel#homeTileLabel, QPushButton#homeTilePrimary QLabel#homeTileDetail { color:#ffffff; }
 QPushButton#homeTilePrimary QLabel#homeTileNumber { color:#1c6847; background:#ffffff; }
+QWidget#lockOverlay { background:rgba(16, 42, 30, 0.95); }
+QFrame#lockCard { background:#ffffff; border-radius:14px; }
+QLabel#lockTitle { font-size:22px; font-weight:700; color:#193c2c; }
+QLabel#lockError { color:#a33d36; font-weight:600; }
 QLabel#tillStatus { color:#4d6656; font-size:12px; }
 QWidget[touch="true"] QPushButton { min-height:40px; font-size:14px; padding:4px 8px; }
 QFrame#touchPanel QPushButton { padding:2px 4px; font-size:13px; }

@@ -22,6 +22,7 @@ from . import network
 from .scale_barcodes import decode_scale_barcode, parse_prefix_rules
 from .screens.dashboard import DashboardScreen
 from .screens.home import HomeScreen
+from .screens.lock import LockScreen
 from .screens.checkout import CheckoutScreen
 from .screens.stock import StockScreens
 from .screens.business import BusinessScreens
@@ -29,7 +30,7 @@ from .screens.cash import CashScreen
 from .screens.system import SystemScreens
 
 
-class MainWindow(HomeScreen, DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens, CashScreen, SystemScreens, QMainWindow):
+class MainWindow(HomeScreen, LockScreen, DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens, CashScreen, SystemScreens, QMainWindow):
     def __init__(self, current_user):
         super().__init__()
         self.current_user = current_user
@@ -50,6 +51,7 @@ class MainWindow(HomeScreen, DashboardScreen, CheckoutScreen, StockScreens, Busi
         self._tracked_tables = []  # (table, English headers)
         self._building = True
         self._build_ui()
+        self._make_lock()
         self._building = False
         self._translate_ui()
         self.apply_touch_mode()
@@ -71,6 +73,8 @@ class MainWindow(HomeScreen, DashboardScreen, CheckoutScreen, StockScreens, Busi
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if hasattr(self, "lock_overlay"):
+            self.keep_lock_overlay_sized()
         if hasattr(self, "cart_table"):
             self.cart_table.setColumnHidden(1, self.width() < 1360)
 

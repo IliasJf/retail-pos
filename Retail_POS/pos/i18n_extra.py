@@ -77,6 +77,10 @@ EN = {
     "Open the cash drawer with no sale": "Open the cash drawer with no sale",
     "Lock the till while you step away": "Lock the till while you step away",
     "End your session on this till": "End your session on this till",
+    "Till locked": "Till locked",
+    "Locked by {name} at {time}. Enter your password, or a supervisor's, to unlock.": "Locked by {name} at {time}. Enter your password, or a supervisor's, to unlock.",
+    "Unlock": "Unlock",
+    "Wrong password.": "Wrong password.",
 }
 
 FR = {
@@ -453,6 +457,10 @@ FR = {
     "Open the cash drawer with no sale": "Ouvrir le tiroir-caisse sans vente",
     "Lock the till while you step away": "Verrouiller la caisse pendant votre absence",
     "End your session on this till": "Terminer votre session sur cette caisse",
+    "Till locked": "Caisse verrouillée",
+    "Locked by {name} at {time}. Enter your password, or a supervisor's, to unlock.": "Verrouillée par {name} à {time}. Entrez votre mot de passe, ou celui d'un superviseur, pour déverrouiller.",
+    "Unlock": "Déverrouiller",
+    "Wrong password.": "Mot de passe incorrect.",
 }
 
 AR = {
@@ -828,4 +836,8 @@ AR = {
     "Open the cash drawer with no sale": "فتح درج النقود دون بيع",
     "Lock the till while you step away": "قفل الصندوق أثناء غيابك",
     "End your session on this till": "إنهاء جلستك على هذا الصندوق",
+    "Till locked": "الصندوق مقفل",
+    "Locked by {name} at {time}. Enter your password, or a supervisor's, to unlock.": "قفله {name} على الساعة {time}. أدخل كلمة مرورك، أو كلمة مرور مشرف، لفتحه.",
+    "Unlock": "فتح القفل",
+    "Wrong password.": "كلمة المرور غير صحيحة.",
 }
