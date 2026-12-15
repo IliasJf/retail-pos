@@ -112,10 +112,15 @@ class LockScreen:
         # A disabled central widget receives no clicks, keys or shortcuts; the overlay is not inside it.
         self.centralWidget().setEnabled(False)
         self.lock_overlay.show_locked()
+        if getattr(self, "customer_display", None) is not None:
+            self.customer_display.show_paused()
 
     def finish_unlock(self):
         self.lock_overlay.hide()
         self.centralWidget().setEnabled(True)
+        if getattr(self, "customer_display", None) is not None:
+            self.customer_display.show_idle()
+            self.update_customer_display()
         if self.pages.currentIndex() == self.page_indices.get("checkout"):
             self.scan_input.setFocus()
 

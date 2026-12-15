@@ -53,6 +53,7 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
         self._building = True
         self._build_ui()
         self._make_lock()
+        self._make_customer_display()
         self._building = False
         self._translate_ui()
         self.apply_touch_mode()
@@ -291,6 +292,8 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
             self.setLayoutDirection(Qt.RightToLeft)
         else:
             self.setLayoutDirection(Qt.LeftToRight)
+        if hasattr(self, "update_customer_display"):
+            self.update_customer_display()  # the display is its own window: give it the new language and direction
         for key, index in getattr(self, "page_indices", {}).items():
             if self.pages.currentIndex() == index:
                 self.page_title.setText(self.t(key))
@@ -347,6 +350,11 @@ class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, Checko
         elif key == "labels": self.refresh_labels()
         elif key == "activity": self.refresh_activity()
         elif key == "settings" and self.is_admin(): self.refresh_backup_status()
+
+    def closeEvent(self, event):
+        if getattr(self, "customer_display", None) is not None:
+            self.customer_display.close()  # the display belongs to this till session
+        super().closeEvent(event)
 
     def logout(self):
         self.close()

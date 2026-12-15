@@ -606,6 +606,70 @@ def _():
     check("price override button is above the ticket", window.override_button.parent() is window.tools_bar)
 
 
+@step("customer display")
+def _():
+    from pos import network
+    from pos.receipts import money
+    from PySide6.QtWidgets import QLabel
+    network.set_local_preference("customer_display", "off")
+    plain = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    check("off by default: no customer display", plain.customer_display is None)
+    plain.close()
+    network.set_local_preference("customer_display", "window")
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1200)
+    shown = till.customer_display
+    check("turned on: the display opens in its own window", shown is not None and shown.isVisible())
+    check("idle: store name and welcome", shown.mode == "idle" and db.get_setting("store_name") in shown.store_label.text())
+    till.show_page("checkout")
+    till.scan_input.setText("6111000000001"); till.scan_barcode(); app.processEvents()
+    check("scanning shows the item and the amount due",
+          shown.mode == "ticket" and shown.last_name.text() == "Sidi Ali 1.5L" and money(till.amount_due()) in shown.due_label.text(),
+          f"{shown.mode} {shown.last_name.text()} {shown.due_label.text()}")
+    customer = db.create_customer("Nadia Bennani", "0699887766")
+    till.refresh_customer_selector()
+    till.start_payment()
+    till.customer_combo.setCurrentIndex(till.customer_combo.findData(customer)); till.set_cash_received(100); app.processEvents()
+    texts = " ".join(label.text() for label in shown.findChildren(QLabel))
+    check("payment shows cash and change", shown.mode == "payment" and money(100 - till.amount_due()) in shown.change_label.text(),
+          shown.change_label.text())
+    check("customer by first name, phone never shown", "Nadia" in texts and "Bennani" not in texts and "0699887766" not in texts)
+    shown.thanks_seconds = 0.3
+    till.complete_sale(); app.processEvents()
+    check("after the sale: thank you and the change", shown.mode == "done" and "Thank you" in shown.message_label.text())
+    QTest.qWait(600)
+    check("then back to welcome", shown.mode == "idle")
+    till.language_box.setCurrentIndex(till.language_box.findData("ar")); app.processEvents()
+    check("Arabic till: the display runs right to left in Arabic",
+          shown.layoutDirection() == Qt.RightToLeft and shown.message_label.text() == "مرحباً بكم", shown.message_label.text())
+    till.language_box.setCurrentIndex(till.language_box.findData("en")); app.processEvents()
+    check("back to English: left to right", shown.layoutDirection() == Qt.LeftToRight and shown.message_label.text() == "Welcome")
+    till.lock_till(); app.processEvents()
+    check("locked till: display says paused", shown.mode == "paused")
+    till.finish_unlock(); app.processEvents()
+    check("unlocked: display back to welcome", shown.mode == "idle")
+    till.close(); app.processEvents()
+    check("closing the till closes the display", not shown.isVisible())
+    network.set_local_preference("customer_display", "off")
+    admin = MainWindow({"id": 1, "username": "admin", "role": "admin"})
+    admin.show(); QTest.qWait(800)
+    choices = [admin.customer_display_combo.itemData(i) for i in range(admin.customer_display_combo.count())]
+    check("settings offer Off, a test window, and each connected screen",
+          choices[:2] == ["off", "window"] and all(c.startswith("screen:") for c in choices[2:]), str(choices))
+    admin.customer_display_combo.setCurrentIndex(admin.customer_display_combo.findData("window"))
+    admin.save_printer_settings(); app.processEvents()
+    check("saving turns the display on right away", network.get_local_preference("customer_display") == "window"
+          and admin.customer_display is not None and admin.customer_display.isVisible())
+    admin.customer_display_combo.setCurrentIndex(admin.customer_display_combo.findData("off"))
+    gone = []
+    admin.customer_display.destroyed.connect(lambda *_: gone.append(True))
+    admin.save_printer_settings(); app.processEvents()
+    from PySide6.QtCore import QCoreApplication, QEvent
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete); app.processEvents()
+    check("saving Off closes and removes it", admin.customer_display is None and gone == [True])
+    admin.close()
+
+
 @step("small screen (1366x768)")
 def _():
     # Many shop PCs have 1366x768 screens. After a loyalty payment the payment fields get taller;

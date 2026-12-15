@@ -58,6 +58,21 @@ QLabel#lockTitle { font-size:22px; font-weight:700; color:#193c2c; }
 QLabel#lockError { color:#a33d36; font-weight:600; }
 QPushButton#methodButton { background:#ffffff; border:1px solid #d3dfd7; border-radius:8px; font-size:15px; font-weight:600; color:#193c2c; }
 QPushButton#methodButton:checked { background:#1c6847; border-color:#1c6847; color:#ffffff; }
+QWidget#customerDisplay { background:#112b1f; }
+QWidget#customerDisplay QWidget { background:transparent; }
+QWidget#customerDisplay QLabel { color:#ffffff; background:transparent; }
+QLabel#cdStore { font-size:30px; font-weight:600; color:#a9c9b6; }
+QLabel#cdMessage { font-size:64px; font-weight:700; }
+QLabel#cdDetail { font-size:36px; color:#d9ecdf; }
+QLabel#cdLastName { font-size:44px; font-weight:700; }
+QLabel#cdLastDetail { font-size:30px; color:#d9ecdf; }
+QWidget#customerDisplay QFrame#cdLines { background:rgba(255,255,255,0.07); border-radius:14px; padding:14px; }
+QLabel#cdLine { font-size:24px; color:#d9ecdf; }
+QLabel#cdCustomer { font-size:22px; color:#a9c9b6; }
+QLabel#cdCaption { font-size:22px; color:#a9c9b6; }
+QLabel#cdDue { font-size:72px; font-weight:800; }
+QLabel#cdCash { font-size:28px; color:#d9ecdf; }
+QLabel#cdChange { font-size:44px; font-weight:700; color:#8fe3b0; }
 QLabel#tillStatus { color:#4d6656; font-size:12px; }
 QWidget[touch="true"] QPushButton { min-height:40px; font-size:14px; padding:4px 8px; }
 QFrame#touchPanel QPushButton { padding:2px 4px; font-size:13px; }

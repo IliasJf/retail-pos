@@ -7,6 +7,7 @@
 Point-of-sale and store management for small shops and supermarkets, built with Python, PySide6 (Qt) and SQLite. Runs on one Windows PC, or on several registers sharing a central server on the shop's network.
 
 - Barcode and weighing-scale checkout with keyboard shortcuts, product search and quick cash buttons
+- A customer display on a second monitor: items, amount due, change and thanks
 - A home screen with numbered tiles for the till's jobs; lock the till (Ctrl+L); open the drawer with no sale (logged, approved); delivery notes for receiving goods
 - When a product can't be sold, the register says why (switched off, no stock, expired) and a supervisor can fix it at the till; price check (F6), a till status line and a touch-screen mode with a number pad
 - TVA per product (prices include tax), receipts with ICE and tax breakdown, configurable currency (MAD/DH, USD, EUR…)

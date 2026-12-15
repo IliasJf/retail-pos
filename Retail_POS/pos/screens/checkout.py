@@ -338,6 +338,10 @@ class CheckoutScreen:
         return hasattr(self, "payment_stack") and self.payment_stack.currentIndex() == 1
 
     def start_payment(self):
+        self._start_payment()
+        self.update_customer_display()
+
+    def _start_payment(self):
         if not self.cart:
             self.show_scan_error(self.t("Scan a product first."))
             self.scan_input.setFocus()
@@ -353,6 +357,7 @@ class CheckoutScreen:
             return
         self.payment_stack.setCurrentIndex(0)
         self.payment_frame.setFixedWidth(260)
+        self.update_customer_display()
         if getattr(self, "keypad_target", "scan") == "cash":
             self.keypad_to_scan()
         self.scan_input.setFocus()
@@ -1020,6 +1025,36 @@ class CheckoutScreen:
             self.change_label.setText(f"{self.t('change')}: {money(change)}")
         else:
             self.cash_received.setEnabled(False); self.change_label.setText(f"{self.t('change')}: {money(0)}")
+        self.update_customer_display()
+
+    # --- Customer display (second screen facing the customer) ----------------------
+    def _make_customer_display(self):
+        self.customer_display = None
+        choice = str(network.get_local_preference("customer_display", "off") or "off")
+        if choice == "off":
+            return
+        from .customer_display_window import CustomerDisplay
+        display = CustomerDisplay(self.t)
+        if display.open_on(choice):
+            self.customer_display = display
+            self.update_customer_display()
+        else:
+            display.deleteLater()  # the chosen monitor is not connected; the till works without it
+
+    def update_customer_display(self):
+        display = getattr(self, "customer_display", None)
+        if display is None or not hasattr(self, "payment_combo"):
+            return
+        from ..customer_display import display_state
+        info = getattr(self, "customer_info", {}).get(self.customer_combo.currentData(), {})
+        lines = self.checkout_quote["lines"] if self.checkout_quote else []
+        state = display_state(db.get_setting("store_name", "Retail POS"), self.cart if lines else [],
+                              [line["line_total"] for line in lines], self.amount_due(),
+                              paying=self.payment_mode(), method=self.payment_combo.currentData() or "Cash",
+                              cash=self.cash_received.value(), customer_name=info.get("name", ""),
+                              points=info.get("points"), points_paid=self.points_value())
+        display.setLayoutDirection(self.layoutDirection())  # a separate window: follow the till's language
+        display.set_state(state)
 
     def hold_sale(self):
         if not self.cart:
@@ -1121,6 +1156,8 @@ class CheckoutScreen:
         receipt_items = [{**item, **quote} for item, quote in zip(cart_copy, quoted_lines)]
         receipt = self.build_receipt(sale_id, receipt_items, total, method, tendered, change, points, points_paid)
         self.clear_checkout()
+        if getattr(self, "customer_display", None) is not None:
+            self.customer_display.show_thanks(change if method == "Cash" else None)
         self.refresh_all()
         notes = []
         if method == "Cash" and printing.drawer_enabled():
@@ -1321,8 +1358,10 @@ class CheckoutScreen:
         current = self.customer_combo.currentData()
         self.customer_combo.blockSignals(True)
         self.customer_combo.clear(); self.customer_combo.addItem(self.t("Walk-in customer"), None)
+        self.customer_info = {}
         try:
             for customer in db.list_customers():
+                self.customer_info[customer["id"]] = {"name": customer["name"], "points": customer["points"]}
                 self.customer_combo.addItem(f"{customer['name']} · {customer['phone'] or 'no phone'} · {customer['points']} pts", customer["id"])
         except Exception:
             pass
