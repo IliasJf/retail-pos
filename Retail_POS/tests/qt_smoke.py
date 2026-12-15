@@ -65,7 +65,7 @@ app.setStyleSheet(STYLESHEET)
 # Answer modal dialogs automatically so exec() never blocks.
 search_text = {"value": ""}
 approval = {"username": "", "password": ""}  # filled into a manager-approval dialog when set
-input_value = {"value": None}  # typed into the next number prompt when set
+input_value = {"value": None}  # typed into the next number (or text, if a str) prompt when set
 
 
 def answer_dialogs():
@@ -84,7 +84,9 @@ def answer_dialogs():
         return
     if isinstance(widget, QInputDialog):
         dialogs_seen.append(f"input: {title} :: {widget.labelText()[:80]}")
-        if input_value["value"] is not None:
+        if isinstance(input_value["value"], str):
+            widget.setTextValue(input_value["value"]); input_value["value"] = None
+        elif input_value["value"] is not None:
             widget.setDoubleValue(input_value["value"]); input_value["value"] = None
         widget.accept()
         return
@@ -455,6 +457,65 @@ def _():
     check("the cashier unlocks with their own password; the user box was reset to them",
           not till.is_locked() and till.lock_overlay.username.text() == "cashier7")
     till.clear_checkout(); till.close()
+
+
+@step("open drawer with no sale")
+def _():
+    boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    boss.show(); QTest.qWait(1500)
+    input_value["value"] = "Change for the safe"
+    boss.open_drawer_no_sale(); QTest.qWait(400)
+    row = db.activity_log(1)[0]
+    check("supervisor: reason asked, opening recorded", (row["action"], row["details"]) == ("DRAWER_OPEN", "Change for the safe"), str(dict(row)))
+    check("printer missing: told so, opening still recorded",
+          any("drawer" in d.lower() and "recorded" in d.lower() for d in dialogs_seen[-3:]), str(dialogs_seen[-3:]))
+    boss.close()
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1500)
+    input_value["value"] = "Customer needs change"
+    approval.update(username="super1", password="password123")
+    till.open_drawer_no_sale(); QTest.qWait(600)
+    row = db.activity_log(1)[0]
+    check("cashier: a supervisor approves the opening", row["action"] == "DRAWER_OPEN" and "approved by super1" in row["details"], str(dict(row)))
+    report = db.get_z_report()
+    check("Z report counts the openings", report["drawer_opens"] >= 2, str(report.get("drawer_opens")))
+    till.close()
+
+
+@step("delivery note")
+def _():
+    till = MainWindow({"id": 7, "username": "cashier7", "role": "cashier"})
+    till.show(); QTest.qWait(1200)
+    check("a cashier cannot open Delivery notes", "delivery" not in till.page_map and "delivery" not in till.nav_buttons)
+    till.close()
+    boss = MainWindow({"id": 3, "username": "super1", "role": "supervisor"})
+    boss.show(); QTest.qWait(1500)
+    from unittest.mock import patch
+    with patch.object(db, "supplier_names", return_value=[]):
+        boss.show_page("delivery"); app.processEvents()
+    check("no supplier yet: says where to add one", "Add a supplier" in boss.delivery_message.text(), boss.delivery_message.text())
+    depot = db.create_supplier("Depot")
+    boss.refresh_delivery()
+    boss.delivery_supplier.setCurrentIndex(boss.delivery_supplier.findData(depot))
+    before = db.find_product_by_barcode("6111000000003")["stock"]
+    for code in ("12*6111000000003", "12*6111000000003"):
+        boss.delivery_scan_input.setText(code); boss.delivery_scan()
+    check("same product twice: one line of 24", boss.delivery_table.rowCount() == 1 and boss.delivery_lines[0]["quantity"] == 24,
+          str(boss.delivery_lines))
+    check("unit cost defaults to the product's cost", boss.delivery_lines[0]["unit_cost"] == 9)
+    boss.delivery_scan_input.setText("0000"); boss.delivery_scan()
+    check("unknown code: says so, no line added", boss.delivery_table.rowCount() == 1 and "0000" in boss.delivery_message.text(),
+          boss.delivery_message.text())
+    boss.delivery_note_input.setText("BL-7"); boss.confirm_delivery(); QTest.qWait(300)
+    check("confirm: stock goes up by 24", db.find_product_by_barcode("6111000000003")["stock"] == before + 24)
+    check("confirmed note appears in past notes, form cleared",
+          boss.delivery_history.rowCount() >= 1 and boss.delivery_history.item(0, 1).text() == "BL-7" and not boss.delivery_lines)
+    boss.delivery_scan_input.setText("6111000000003"); boss.delivery_scan()
+    boss.delivery_note_input.setText("bl-7"); boss.confirm_delivery(); QTest.qWait(300)
+    check("same note again is refused and the lines are kept",
+          any("already received" in d for d in dialogs_seen[-2:]) and len(boss.delivery_lines) == 1, str(dialogs_seen[-2:]))
+    boss.delivery_lines.clear(); boss.refresh_delivery_lines()
+    boss.close()
 
 
 @step("small screen (1366x768)")

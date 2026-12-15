@@ -35,10 +35,34 @@ class CashScreen:
         self.cash_in_button = self._tt(QPushButton(), "Cash in"); self.cash_in_button.setObjectName("secondary"); self.cash_in_button.clicked.connect(lambda: self.record_cash_movement("CASH_IN"))
         self.cash_out_button = self._tt(QPushButton(), "Cash out"); self.cash_out_button.setObjectName("secondary"); self.cash_out_button.clicked.connect(lambda: self.record_cash_movement("CASH_OUT"))
         self.close_shift_button = self._tt(QPushButton(), "Close shift / count cash"); self.close_shift_button.setObjectName("danger"); self.close_shift_button.clicked.connect(self.close_shift)
-        for b in (self.open_shift_button, self.cash_in_button, self.cash_out_button, self.close_shift_button): row.addWidget(b)
+        self.open_drawer_button = self._tt(QPushButton(), "Open drawer (no sale)"); self.open_drawer_button.setObjectName("secondary"); self.open_drawer_button.clicked.connect(self.open_drawer_no_sale)
+        for b in (self.open_shift_button, self.cash_in_button, self.cash_out_button, self.open_drawer_button, self.close_shift_button): row.addWidget(b)
         row.addStretch(); layout.addLayout(row)
         self.shift_table = self._new_table(["Shift", "Cashier", "Opened", "Opening", "Counted", "Variance", "Status"])
         layout.addWidget(self.shift_table, 1); self.page_map["cash"] = page
+
+    def open_drawer_no_sale(self):
+        """Open the cash drawer without a sale: a reason, a supervisor's approval for cashiers, and a log entry."""
+        title = self.t("Open drawer")
+        reason, ok = QInputDialog.getText(self, title, self.t("Why is the drawer opened?"))
+        if not ok:
+            return
+        approver = password = None
+        if not self.is_manager():
+            dialog = SupervisorApprovalDialog(self.t("Open the cash drawer with no sale") + f"\n{reason}", self.t("Approve"), self)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            approver, password = dialog.username.text(), dialog.password.text()
+        try:
+            db.record_drawer_open(self.current_user["username"], self.current_user.get("role"), reason, approver, password)
+        except Exception as exc:
+            QMessageBox.warning(self, title, self.t(str(exc)))
+            return
+        from .. import printing
+        opened, message = printing.open_cash_drawer()
+        if not opened:  # the opening is recorded first, so a printer problem never loses the log entry
+            QMessageBox.information(self, title, self.t(message) + "\n" + self.t("The opening was recorded."))
+        self.refresh_cash()
 
     # --- Cash register shifts and reconciliation ----------------------------
     def ensure_cash_shift(self):

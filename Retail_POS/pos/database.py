@@ -1744,6 +1744,14 @@ def list_purchases(limit=200):
         return conn.execute("SELECT * FROM purchases ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
 
 
+def supplier_names():
+    """Supplier ids and names only, for the delivery-note screen (supervisors cannot see supplier accounts)."""
+    if network.enabled():
+        return network.request("GET", "/delivery-notes/suppliers")
+    with connect() as conn:
+        return [{"id": row["id"], "name": row["name"]} for row in conn.execute("SELECT id,name FROM suppliers ORDER BY id")]
+
+
 def list_delivery_notes(limit=100):
     if network.enabled():
         return network.request("GET", "/delivery-notes", params={"limit": limit})

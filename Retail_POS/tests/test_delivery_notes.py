@@ -47,6 +47,9 @@ class DeliveryNoteTests(unittest.TestCase):
         self.receive(self.other, "BL-7")
         self.assertEqual(self.stock(), 24)
 
+    def test_supplier_names_for_the_delivery_screen(self):
+        self.assertEqual([(s["id"], s["name"]) for s in db.supplier_names()], [(self.depot, "Depot"), (self.other, "Water supplier")])
+
     def test_plain_purchase_has_empty_note_and_is_not_listed(self):
         db.receive_purchase(self.depot, [{"product_id": self.pid, "quantity": 1, "unit_cost": 3}], "admin")
         self.assertEqual(db.list_purchases()[0]["delivery_note"], "")

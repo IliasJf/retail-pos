@@ -778,6 +778,11 @@ def purchase_receive(body: PurchaseBody, user=Depends(admin_user)):
         raise HTTPException(400, str(exc))
 
 
+@app.get("/delivery-notes/suppliers")
+def delivery_note_suppliers(user=Depends(manager_user)):
+    return db.supplier_names()
+
+
 @app.get("/delivery-notes")
 def delivery_notes(limit: int = 100, user=Depends(manager_user)):
     return [dict(r) for r in db.list_delivery_notes(limit)]

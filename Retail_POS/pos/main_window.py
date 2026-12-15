@@ -23,6 +23,7 @@ from .scale_barcodes import decode_scale_barcode, parse_prefix_rules
 from .screens.dashboard import DashboardScreen
 from .screens.home import HomeScreen
 from .screens.lock import LockScreen
+from .screens.delivery import DeliveryScreen
 from .screens.checkout import CheckoutScreen
 from .screens.stock import StockScreens
 from .screens.business import BusinessScreens
@@ -30,7 +31,7 @@ from .screens.cash import CashScreen
 from .screens.system import SystemScreens
 
 
-class MainWindow(HomeScreen, LockScreen, DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens, CashScreen, SystemScreens, QMainWindow):
+class MainWindow(HomeScreen, LockScreen, DeliveryScreen, DashboardScreen, CheckoutScreen, StockScreens, BusinessScreens, CashScreen, SystemScreens, QMainWindow):
     def __init__(self, current_user):
         super().__init__()
         self.current_user = current_user
@@ -131,7 +132,7 @@ class MainWindow(HomeScreen, LockScreen, DashboardScreen, CheckoutScreen, StockS
         self.navigation_scroll.setWidget(navigation)
         side.addWidget(self.navigation_scroll, 1)
         groups = [
-            ("nav_store", ["home", "dashboard", "checkout", "cash", "returns"]),
+            ("nav_store", ["home", "dashboard", "checkout", "cash", "returns", "delivery"]),
             ("nav_stock", ["products", "inventory", "stocktake", "expiry", "labels"]),
             ("nav_business", ["customers", "suppliers", "purchases", "reports", "finance"]),
             ("nav_system", ["activity", "users", "settings"]),
@@ -188,13 +189,13 @@ class MainWindow(HomeScreen, LockScreen, DashboardScreen, CheckoutScreen, StockS
         self.page_map = {}
         self._make_dashboard(); self._make_checkout(); self._make_cash(); self._make_home()
         if self.is_manager():
-            self._make_returns(); self._make_reports()
+            self._make_returns(); self._make_reports(); self._make_delivery()
         if self.is_admin():
             self._make_products(); self._make_inventory(); self._make_stocktake(); self._make_expiry(); self._make_customers(); self._make_suppliers(); self._make_purchases()
             self._make_finance(); self._make_labels(); self._make_activity(); self._make_users()
         self._make_settings()
         self.page_indices = {}
-        for key in ["home", "dashboard", "checkout", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
+        for key in ["home", "dashboard", "checkout", "delivery", "products", "inventory", "stocktake", "expiry", "customers", "suppliers", "purchases", "cash", "returns", "reports", "finance", "labels", "activity", "users", "settings"]:
             if key in self.page_map:
                 self.page_indices[key] = self.pages.count()
                 self.pages.addWidget(self.page_map[key])
@@ -386,6 +387,7 @@ class MainWindow(HomeScreen, LockScreen, DashboardScreen, CheckoutScreen, StockS
         elif key == "customers": self.refresh_customers()
         elif key == "suppliers": self.refresh_suppliers()
         elif key == "purchases": self.refresh_purchases()
+        elif key == "delivery": self.refresh_delivery()
         elif key == "returns": self.refresh_returns()
         elif key == "finance": self.refresh_finance()
         elif key == "labels": self.refresh_labels()
